@@ -653,3 +653,29 @@ body:not(.admin) .points-head .check-label { display: none; }
 /* 低分組加權（老師模式才顯示） */
 body.admin .check.boost.admin-only { display: inline-flex; }
 body.admin .boost-hint.admin-only { display: inline; color: var(--action); margin: 0 8px; }
+
+/* 抽籤設定（收在「設定」按鈕裡） */
+.draw-settings-wrap { position: relative; margin-left: auto; }
+.draw-controls .big { margin-left: 0; }
+.settings-btn { color: var(--muted); }
+.draw-settings {
+  position: absolute; right: 0; top: calc(100% + 8px); z-index: 30;
+  width: min(380px, calc(100vw - 32px)); padding: 14px 16px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m);
+  box-shadow: 0 10px 30px rgba(28, 43, 51, .18);
+  display: grid; gap: 10px; justify-items: start;
+}
+.draw-settings .check { align-items: flex-start; line-height: 1.45; }
+.draw-settings .check input { margin-top: 4px; }
+.draw-settings .pool-line { margin: 2px 0 0; }
+body.admin .draw-settings .boost-hint.admin-only { margin: 0; }
+@media (max-width: 820px) {
+  .draw-settings-wrap { margin-left: 0; }
+  .draw-settings { left: 0; right: auto; }
+}
+body:not(.admin) .draw-settings .admin-only { display: none !important; }
+.draw-controls { position: relative; }
+@media (max-width: 820px) {
+  .draw-settings-wrap { position: static; }
+  .draw-settings { left: 0; right: 0; width: auto; top: auto; margin-top: 8px; }
+}
