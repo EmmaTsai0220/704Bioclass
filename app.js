@@ -501,12 +501,12 @@
   function emptyFair() { return { count: 0, seen: [], last: '' }; }
   function loadDrawn() {
     try {
-      const o = JSON.parse(sessionStorage.getItem(DRAWN_KEY) || '{}');
+      const o = JSON.parse(localStorage.getItem(DRAWN_KEY) || '{}');
       return { people: o.people || [], group: o.group || [], fair: o.fair || emptyFair() };
     } catch (e) { return { people: [], group: [], fair: emptyFair() }; }
   }
   function saveDrawn() {
-    try { sessionStorage.setItem(DRAWN_KEY, JSON.stringify(state.drawn)); } catch (e) { /* ignore */ }
+    try { localStorage.setItem(DRAWN_KEY, JSON.stringify(state.drawn)); } catch (e) { /* ignore */ }
   }
   function syncDrawFields() {
     const mode = $('input[name="drawMode"]:checked').value;
@@ -576,8 +576,7 @@
     const f = state.drawn.fair;
     const allGroups = state.data.groups.map((g) => g.name);
     const picked = [];
-    const byGroup = list.every((x) => keyFn(x) === groupOf(x));   // 抽組別模式
-
+    
     for (let k = 0; k < n; k++) {
       const avail = list.filter((x) => picked.indexOf(x) < 0);
       if (!avail.length) break;
@@ -594,35 +593,20 @@
           if (forced.length) cands = forced;
         }
       }
-      // 先公平地抽「組」（每組機會一樣，不受人數多寡影響），再從那一組裡抽人
-      // 不重複：優先選還有沒被抽過的人的組，組裡也優先抽還沒抽過的人
-      // （「不重複」是以組為單位計算：某組的人都抽過了，那一組就自己重新開始，不會因為人數少而被冷落）
-      const groupsHere = [];
-      cands.forEach((x) => { if (groupsHere.indexOf(groupOf(x)) < 0) groupsHere.push(groupOf(x)); });
-      // 抽組別：「不重複」= 五組都抽過才會再抽到同一組
-      let gChoices = groupsHere;
-      if (noRepeat && byGroup) {
-        const freshG = groupsHere.filter((g) => drawnList.indexOf(g) < 0);
-        if (freshG.length) gChoices = freshG;
+      // 以「人」為單位輪流：抽過的人要等名單上每個人都抽過一次才會再被抽到
+      //（抽組別時則是五組都抽過一次才會重複）
+      // 公平規則（不連續同組、每 10 次每組至少一次）只決定「先抽誰」，不會讓任何人多抽
+      let pool = cands;
+      if (noRepeat) {
+        const fresh = cands.filter((y) => drawnList.indexOf(keyFn(y)) < 0);
+        if (fresh.length) pool = fresh;
       }
-      // 低分組加權：目前總分最低的兩組（同分都算）被抽到的機會乘上 LOW_BOOST
+      // 低分組加權：總分最低的兩組的人，在這一輪裡會「比較早」輪到
       const lowSet = boostOn() ? lowestGroups() : [];
-      const weights = gChoices.map((g) => (lowSet.indexOf(g) >= 0 ? LOW_BOOST : 1));
+      const weights = pool.map((y) => (lowSet.indexOf(groupOf(y)) >= 0 ? LOW_BOOST : 1));
       let roll = Math.random() * weights.reduce((s, w) => s + w, 0);
-      let gPick = gChoices[gChoices.length - 1];
-      for (let i = 0; i < gChoices.length; i++) { roll -= weights[i]; if (roll < 0) { gPick = gChoices[i]; break; } }
-      let inGroup = cands.filter((x) => groupOf(x) === gPick);
-      if (noRepeat && !byGroup) {
-        let fresh = inGroup.filter((x) => drawnList.indexOf(keyFn(x)) < 0);
-        if (!fresh.length) {
-          // 這一組（在這個名單裡）的人都抽過了 → 這一組重新開始
-          const members = list.filter((x) => groupOf(x) === gPick).map(keyFn);
-          for (let i = drawnList.length - 1; i >= 0; i--) if (members.indexOf(drawnList[i]) >= 0) drawnList.splice(i, 1);
-          fresh = inGroup.filter((x) => drawnList.indexOf(keyFn(x)) < 0);
-        }
-        if (fresh.length) inGroup = fresh;
-      }
-      const x = inGroup[Math.floor(Math.random() * inGroup.length)];
+      let x = pool[pool.length - 1];
+      for (let i = 0; i < pool.length; i++) { roll -= weights[i]; if (roll < 0) { x = pool[i]; break; } }
       picked.push(x);
       if (noRepeat && drawnList.indexOf(keyFn(x)) < 0) drawnList.push(keyFn(x));
 
@@ -1230,6 +1214,29 @@
     $$('input[name="drawMode"]').forEach((r) => r.addEventListener('change', syncDrawFields));
     $('#drawNoRepeat').addEventListener('change', renderDrawPool);
     $('#drawRole').addEventListener('change', renderDrawPool);
+    // 抽籤設定：收在「設定」按鈕裡，勾選狀態記在這台電腦
+    const SET_KEY = 'bio704_drawset';
+    try {
+      const sv = JSON.parse(localStorage.getItem(SET_KEY) || '{}');
+      if (sv.noRepeat != null) $('#drawNoRepeat').checked = sv.noRepeat;
+      if (sv.fair != null) $('#drawFair').checked = sv.fair;
+    } catch (e) { /* ignore */ }
+    ['#drawNoRepeat', '#drawFair'].forEach((id) => $(id).addEventListener('change', () => {
+      try { localStorage.setItem(SET_KEY, JSON.stringify({ noRepeat: $('#drawNoRepeat').checked, fair: $('#drawFair').checked })); } catch (e) { /* ignore */ }
+    }));
+    $('#drawSettingsBtn').addEventListener('click', () => {
+      const p = $('#drawSettings');
+      p.hidden = !p.hidden;
+      $('#drawSettingsBtn').setAttribute('aria-expanded', String(!p.hidden));
+      if (!p.hidden) renderDrawPool();
+    });
+    document.addEventListener('click', (e) => {
+      const p = $('#drawSettings');
+      if (!p.hidden && !e.target.closest('.draw-settings-wrap')) {
+        p.hidden = true;
+        $('#drawSettingsBtn').setAttribute('aria-expanded', 'false');
+      }
+    });
     try { $('#drawBoost').checked = localStorage.getItem(BOOST_KEY) !== '0'; } catch (e) { /* ignore */ }
     $('#drawBoost').addEventListener('change', (e) => {
       try { localStorage.setItem(BOOST_KEY, e.target.checked ? '1' : '0'); } catch (err) { /* ignore */ }
