@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261117b">
+  <link rel="stylesheet" href="style.css?v=20261127">
 </head>
 <body>
   <header class="topbar">
@@ -192,12 +192,18 @@
           <label class="field" data-for="people role">人數
             <input id="drawCount" type="number" min="1" max="23" value="1">
           </label>
-          <label class="check"><input id="drawNoRepeat" type="checkbox" checked> 抽過的先不重複</label>
-          <label class="check" title="每 10 次每組至少抽到一次，同一組不會連續被抽到"><input id="drawFair" type="checkbox" checked> 公平模式</label>
-          <label class="check admin-only boost" title="總分最低的兩組被抽到的機會提高"><input id="drawBoost" type="checkbox" checked> 低分組加權</label>
+          <div class="draw-settings-wrap">
+            <button id="drawSettingsBtn" class="btn ghost settings-btn" type="button" aria-expanded="false" aria-controls="drawSettings">設定</button>
+            <div id="drawSettings" class="draw-settings" hidden>
+              <label class="check"><input id="drawNoRepeat" type="checkbox" checked> 抽過的先不重複（每個人都抽過一次才會再輪到）</label>
+              <label class="check"><input id="drawFair" type="checkbox" checked> 公平模式（同組不連續、每 10 次每組至少一次）</label>
+              <label class="check admin-only boost"><input id="drawBoost" type="checkbox" checked> 低分組加權（總分最低的兩組比較早輪到）</label>
+              <p class="pool-line"><span id="drawPool"></span><br><span id="drawBoostHint" class="admin-only boost-hint"></span></p>
+              <button id="drawResetBtn" class="btn ghost" type="button">重置籤筒（重新開始一輪）</button>
+            </div>
+          </div>
           <button id="drawBtn" class="btn primary big" type="button">抽籤</button>
         </div>
-        <p class="pool-line"><span id="drawPool"></span> <span id="drawBoostHint" class="admin-only boost-hint"></span> <button id="drawResetBtn" class="linkish" type="button">重置籤筒</button></p>
         <div id="drawResult" class="draw-result">
           <p class="empty">選好方式後按「抽籤」。</p>
         </div>
@@ -331,8 +337,8 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
-  <script src="config.js?v=20261117b"></script>
-  <script src="app.js?v=20261117b"></script>
-  <script src="tools.js?v=20261117b"></script>
+  <script src="config.js?v=20261127"></script>
+  <script src="app.js?v=20261127"></script>
+  <script src="tools.js?v=20261127"></script>
 </body>
 </html>
