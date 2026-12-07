@@ -497,14 +497,22 @@
         '<li style="--g:' + groupColor(s.group) + '">' + esc(s.name) + '<small>' + esc(s.group) + '</small></li>').join('') + '</ul>'
         : '<span class="empty">這次還沒有人達標，下次加油！</span>');
     if (!big) {
-      return '<ol class="board-compact">' + b.rows.map((r) =>
-        '<li class="bc r' + r.rank + '" style="--g:' + groupColor(r.group) + '">' +
+      return '<div class="reveal-actions small">' +
+          '<button type="button" class="linkish" data-reveal="all">全部揭曉</button>' +
+          '<button type="button" class="linkish" data-reveal="reset">重新蓋牌</button>' +
+          '<span class="reveal-hint">點卡片翻開名次</span></div>' +
+        '<ol class="board-compact">' + b.rows.map((r) =>
+        '<li><button type="button" class="bc rc-card r' + r.rank + '" style="--g:' + groupColor(r.group) + '" aria-pressed="false" aria-label="第 ' + r.rank + ' 名，點一下揭曉">' +
           '<span class="bc-rank">' + r.rank + '</span>' +
+          '<span class="bc-cover">？</span>' +
           '<span class="bc-main"><span class="bc-group">' + esc(r.group) + '</span>' +
           '<span class="bc-meta">' + (valTxt(r) ? valTxt(r) + '　' : '') + '達標 ' + r.hitCount + '/' + r.count + '</span></span>' +
           (r.bonus ? '<span class="bc-bonus">+' + r.bonus + '</span>' : '') +
-        '</li>').join('') + '</ol>' +
-        '<div class="board-hits"><span class="board-hits-label">達標名單（' + b.hits.length + ' 人）</span>' + hitsHtml + '</div>';
+        '</button></li>').join('') + '</ol>' +
+        '<div class="reveal-hits compact" data-hits-hidden="true">' +
+          '<button type="button" class="reveal-hits-cover" data-reveal="hits">達標名單（' + b.hits.length + ' 人）　點一下揭曉</button>' +
+          '<div class="reveal-hits-body board-hits"><span class="board-hits-label">達標名單（' + b.hits.length + ' 人）</span>' + hitsHtml + '</div>' +
+        '</div>';
     }
     // 投影版：同一列的卡片，一開始全部蓋牌，點一下才翻開
     return '<div class="reveal-actions">' +
@@ -512,7 +520,7 @@
         '<button type="button" class="btn ghost" data-reveal="reset">重新蓋牌</button>' +
         '<span class="reveal-hint">點卡片翻開名次</span></div>' +
       '<ol class="reveal-row" style="--n:' + b.rows.length + '">' + b.rows.map((r, i) =>
-        '<li><button type="button" class="rc r' + r.rank + '" data-i="' + i + '" style="--g:' + groupColor(r.group) + '" aria-pressed="false" aria-label="第 ' + r.rank + ' 名，點一下揭曉">' +
+        '<li><button type="button" class="rc rc-card r' + r.rank + '" data-i="' + i + '" style="--g:' + groupColor(r.group) + '" aria-pressed="false" aria-label="第 ' + r.rank + ' 名，點一下揭曉">' +
           '<span class="rc-rank">' + r.rank + '<small>名</small></span>' +
           '<span class="rc-cover">?</span>' +
           '<span class="rc-body">' +
@@ -1542,15 +1550,14 @@
     $('#boardBlockBig').addEventListener('click', () => openBoardBig(state.data.board));
     $('#boardRemoveBtn').addEventListener('click', removeBoard);
     $('#boardBigClose').addEventListener('click', closeBoardBig);
-    $('#boardBigBody').addEventListener('click', (e) => {
-      const card = e.target.closest('.rc');
+    const onReveal = (root) => (e) => {
+      const card = e.target.closest('.rc-card');
       const act = e.target.closest('[data-reveal]');
-      const hits = $('#boardBigBody .reveal-hits');
-      const cards = $$('#boardBigBody .rc');
+      const hits = root.querySelector('.reveal-hits');
+      const cards = Array.from(root.querySelectorAll('.rc-card'));
       const showHits = (on) => { if (hits) hits.dataset.hitsHidden = on ? 'false' : 'true'; };
       if (card) {
-        const open = card.getAttribute('aria-pressed') !== 'true';
-        card.setAttribute('aria-pressed', String(open));
+        card.setAttribute('aria-pressed', String(card.getAttribute('aria-pressed') !== 'true'));
         if (cards.every((c) => c.getAttribute('aria-pressed') === 'true')) showHits(true);
       } else if (act) {
         const k = act.dataset.reveal;
@@ -1558,7 +1565,9 @@
         if (k === 'reset') { cards.forEach((c) => c.setAttribute('aria-pressed', 'false')); showHits(false); }
         if (k === 'hits') showHits(true);
       }
-    });
+    };
+    $('#boardBigBody').addEventListener('click', onReveal($('#boardBigBody')));
+    $('#boardBlockBody').addEventListener('click', onReveal($('#boardBlockBody')));
     $('#boardBig').addEventListener('click', (e) => { if (e.target.id === 'boardBig') closeBoardBig(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#boardBig').hidden) closeBoardBig(); });
     // 兌換商店
