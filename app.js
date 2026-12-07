@@ -151,6 +151,8 @@
     renderDrawPool();
     renderDrawResult();
     renderSubmit();
+    renderShop();
+    renderBoardBlock();
   }
 
   /* ================= 頂部 ================= */
@@ -231,6 +233,7 @@
     more.textContent = state.showAllLog ? '只顯示最近 20 筆' : '顯示全部 ' + allLog.length + ' 筆';
 
     renderMissStats();
+    if (state.data.shop) { renderShopBalances(); updateOrderSummary(); }
     renderCheckMatrix();
     renderBoostHint();
 
@@ -289,6 +292,388 @@
       }).join('') + '</tr>'
     ).join('') + '</tbody>';
     $('#checkMatrix').innerHTML = head + body;
+  }
+
+  /* ================= 兌換商店 ================= */
+  function shopData() { return state.data.shop || { items: [], spent: {}, counts: {}, log: [] }; }
+  function shopItems() { return shopData().items.filter((it) => !it.hidden); }
+  function balanceOf(g) {
+    return round1((state.data.scores.totals[g] || 0) - (shopData().spent[g] || 0));
+  }
+  function cartCost(g) {
+    const c = (state.shopCart || {})[g] || {};
+    return round1(shopItems().reduce((t, it) => t + it.price * (c[it.id] || 0), 0));
+  }
+
+  function renderShop() {
+    if (!state.data || !state.data.shop) return;
+    state.shopCart = state.shopCart || {};
+    renderShopBalances();
+    const items = shopItems();
+    $('#shopMenu').innerHTML = items.length
+      ? items.map((it) => '<li><span>' + esc(it.name) + '</span><b>' + fmt(it.price) + ' 點</b></li>').join('')
+      : '<li class="empty">還沒有商品</li>';
+    renderOrderTable();
+    renderShopStats();
+    renderShopLog();
+    if (!state.shopEditing) renderShopEditor();
+  }
+
+  function renderShopBalances() {
+    const sh = shopData();
+    $('#shopBalances').innerHTML = state.data.groups.map((g) => {
+      const total = state.data.scores.totals[g.name] || 0;
+      const spent = sh.spent[g.name] || 0;
+      return '<div class="bal" style="--g:' + groupColor(g.name) + '"><h3>' + esc(g.name) + '</h3>' +
+        '<div class="bal-num">' + fmt(balanceOf(g.name)) + '<small> 點</small></div>' +
+        '<p>總分 ' + fmt(total) + '　已兌換 ' + fmt(spent) + '</p></div>';
+    }).join('');
+  }
+
+  // 兌換登記表：列 = 組別，欄 = 品項；輸入數量時只更新數字，不重畫（才不會打斷輸入）
+  function renderOrderTable() {
+    const items = shopItems();
+    const t = $('#shopOrder');
+    if (!items.length) {
+      t.innerHTML = '<tbody><tr><td class="empty">先在下方「編輯品項與單價」新增商品。</td></tr></tbody>';
+      $('#shopRedeemBtn').disabled = true;
+      return;
+    }
+    const head = '<thead><tr><th scope="col">組別</th>' +
+      items.map((it) => '<th scope="col">' + esc(it.name) + '<small>' + fmt(it.price) + ' 點</small></th>').join('') +
+      '<th scope="col">花費</th><th scope="col">兌換後餘額</th></tr></thead>';
+    const body = '<tbody>' + state.data.groups.map((g) => {
+      const c = state.shopCart[g.name] || {};
+      return '<tr style="--g:' + groupColor(g.name) + '"><th scope="row">' + esc(g.name) +
+        '<small class="bal-now" data-bal="' + esc(g.name) + '"></small></th>' +
+        items.map((it) => '<td><input type="number" min="0" max="999" step="1" inputmode="numeric" class="qty" data-g="' + esc(g.name) +
+          '" data-i="' + esc(it.id) + '" value="' + (c[it.id] || '') + '" aria-label="' + esc(g.name + ' ' + it.name + ' 數量') + '"></td>').join('') +
+        '<td class="num cost" data-cost="' + esc(g.name) + '"></td><td class="num after" data-after="' + esc(g.name) + '"></td></tr>';
+    }).join('') + '</tbody>';
+    const foot = '<tfoot><tr><th scope="row">本次數量</th>' +
+      items.map((it) => '<td class="num" data-sum="' + esc(it.id) + '"></td>').join('') +
+      '<td class="num" id="shopCostSum"></td><td></td></tr></tfoot>';
+    t.innerHTML = head + body + foot;
+    updateOrderSummary();
+  }
+
+  function updateOrderSummary() {
+    if (!$('#shopOrder').querySelector('input')) return;
+    const items = shopItems();
+    let any = false, bad = [], sumCost = 0;
+    state.data.groups.forEach((g) => {
+      const cost = cartCost(g.name);
+      const after = round1(balanceOf(g.name) - cost);
+      sumCost += cost;
+      if (cost > 0) any = true;
+      if (after < 0) bad.push(g.name);
+      const set = (sel, txt, cls) => { const el = $('#shopOrder [' + sel + '="' + g.name + '"]'); if (el) { el.textContent = txt; el.className = cls; } };
+      set('data-bal', '餘額 ' + fmt(balanceOf(g.name)), 'bal-now');
+      set('data-cost', cost ? fmt(cost) : '—', 'num cost');
+      set('data-after', fmt(after), 'num after' + (after < 0 ? ' neg' : cost ? ' changed' : ''));
+    });
+    items.forEach((it) => {
+      const n = state.data.groups.reduce((t, g) => t + (((state.shopCart[g.name] || {})[it.id]) || 0), 0);
+      const el = $('#shopOrder [data-sum="' + it.id + '"]');
+      if (el) el.textContent = n ? n : '—';
+    });
+    const cs = $('#shopCostSum'); if (cs) cs.textContent = sumCost ? fmt(round1(sumCost)) : '—';
+    const msg = $('#shopOrderMsg');
+    msg.textContent = bad.length ? bad.join('、') + '的餘額不夠，請減少數量' : '';
+    msg.classList.toggle('error', bad.length > 0);
+    $('#shopRedeemBtn').disabled = !any || bad.length > 0;
+  }
+
+  function renderShopStats() {
+    const sh = shopData();
+    const items = sh.items.filter((it) => !it.hidden || Object.values(sh.counts[it.id] || {}).some((n) => n > 0));
+    const groups = state.data.groups;
+    if (!items.length) { $('#shopStats').innerHTML = '<tbody><tr><td class="empty">還沒有商品</td></tr></tbody>'; return; }
+    const head = '<thead><tr><th scope="col">品項</th>' +
+      groups.map((g) => '<th scope="col" style="--g:' + groupColor(g.name) + '" class="gh">' + esc(g.name) + '</th>').join('') +
+      '<th scope="col">合計</th></tr></thead>';
+    let grand = 0;
+    const body = '<tbody>' + items.map((it) => {
+      const c = sh.counts[it.id] || {};
+      const total = groups.reduce((t, g) => t + (c[g.name] || 0), 0);
+      grand += total;
+      return '<tr><th scope="row">' + esc(it.name) + (it.hidden ? '<small>已下架</small>' : '<small>' + fmt(it.price) + ' 點</small>') + '</th>' +
+        groups.map((g) => '<td class="num">' + (c[g.name] || '—') + '</td>').join('') +
+        '<td class="num total">' + total + '</td></tr>';
+    }).join('') + '</tbody>';
+    const foot = '<tfoot><tr><th scope="row">已兌換點數</th>' +
+      groups.map((g) => '<td class="num">' + (sh.spent[g.name] ? fmt(sh.spent[g.name]) : '—') + '</td>').join('') +
+      '<td class="num total">' + fmt(round1(groups.reduce((t, g) => t + (sh.spent[g.name] || 0), 0))) + '</td></tr></tfoot>';
+    $('#shopStats').innerHTML = head + body + foot;
+  }
+
+  function renderShopLog() {
+    const log = shopData().log || [];
+    $('#shopLog').innerHTML = log.length ? log.map((x) =>
+      '<li class="' + (x.undone ? 'undone' : '') + '"><span>' + esc(x.time) + '</span><span><b>' + esc(x.group) + '</b> ' +
+      x.lines.map((l) => esc(l[1]) + ' ×' + l[3]).join('、') + '　<b>−' + fmt(x.cost) + '</b></span>' +
+      (state.admin && !x.undone ? '<button type="button" class="linkish undo-redeem" data-id="' + esc(x.id) + '">撤銷</button>' : '') + '</li>'
+    ).join('') : '<li>這次段考還沒有兌換紀錄</li>';
+  }
+
+  // 品項編輯
+  function renderShopEditor() {
+    state.shopEdit = shopItems().map((it) => ({ id: it.id, name: it.name, price: it.price }));
+    drawShopEditor();
+  }
+  function drawShopEditor() {
+    $('#shopEditor').innerHTML = state.shopEdit.length ? state.shopEdit.map((it, i) =>
+      '<div class="edit-row"><input type="text" maxlength="20" class="ed-name" data-k="' + i + '" value="' + esc(it.name) + '" placeholder="品項名稱" aria-label="品項名稱">' +
+      '<label class="ed-price"><input type="number" min="1" step="1" class="ed-pr" data-k="' + i + '" value="' + (it.price === '' ? '' : it.price) + '" aria-label="單價"> 點</label>' +
+      '<button type="button" class="linkish ed-del" data-k="' + i + '">刪除</button></div>'
+    ).join('') : '<p class="empty">目前沒有品項，按「新增品項」開始。</p>';
+  }
+  async function saveShopItems() {
+    const items = state.shopEdit.filter((it) => String(it.name).trim() || it.price !== '');
+    const btn = $('#shopSaveItemsBtn');
+    btn.disabled = true;
+    try {
+      const res = await api('saveShopItems', { items: items.map((it) => ({ id: it.id, name: it.name, price: Number(it.price) })) }, true);
+      state.data.shop = res.shop;
+      state.shopEditing = false;
+      // 購物車裡已不存在的品項拿掉
+      const ids = shopItems().map((it) => it.id);
+      Object.keys(state.shopCart || {}).forEach((g) => Object.keys(state.shopCart[g]).forEach((id) => { if (ids.indexOf(id) < 0) delete state.shopCart[g][id]; }));
+      renderShop();
+      toast('品項已儲存');
+    } catch (e) { toast(e.message, true); }
+    finally { btn.disabled = false; }
+  }
+
+  async function redeem() {
+    const orders = state.data.groups.map((g) => ({
+      group: g.name,
+      lines: shopItems().map((it) => ({ id: it.id, qty: ((state.shopCart[g.name] || {})[it.id]) || 0 })).filter((l) => l.qty > 0),
+    })).filter((o) => o.lines.length);
+    if (!orders.length) return;
+    const summary = orders.map((o) => o.group + ' ' + cartCost(o.group) + ' 點').join('、');
+    if (!confirm('確定兌換？\n' + summary)) return;
+    const btn = $('#shopRedeemBtn');
+    btn.disabled = true;
+    btn.textContent = '兌換中…';
+    try {
+      const res = await api('redeem', { orders: orders }, true);
+      state.data.shop = res.shop;
+      state.shopCart = {};
+      renderShop();
+      toast('兌換完成：' + summary, false, { label: '全部撤銷', run: () => undoRedeem(res.ids) });
+    } catch (e) {
+      toast('兌換失敗：' + e.message, true);
+    } finally {
+      btn.textContent = '確認兌換';
+      updateOrderSummary();
+    }
+  }
+
+  async function undoRedeem(ids) {
+    try {
+      let res;
+      for (const id of ids) res = await api('undoRedeem', { id: id }, true);
+      state.data.shop = res.shop;
+      renderShop();
+      toast('已撤銷兌換');
+    } catch (e) { toast('撤銷失敗：' + e.message, true); }
+  }
+
+  /* ================= 段考結算排行榜 ================= */
+  const AWARD_KEY = 'bio704_board_awarded';
+  function bonusFor(rank) {
+    const el = $('#bonus' + rank);
+    const v = el ? Number(el.value) : 0;
+    return v > 0 ? round1(v) : 0;
+  }
+
+  function boardHtml(b, big) {
+    const val = (r) => signed(b.basis === 'avg' ? r.avg : r.sum);
+    const label = b.basis === 'avg' ? '差距平均' : '差距加總';
+    return '<ol class="board-list' + (big ? ' big' : '') + '">' + b.rows.map((r) =>
+      '<li class="board-row r' + r.rank + '" style="--g:' + groupColor(r.group) + '">' +
+        '<span class="b-rank">' + r.rank + '</span>' +
+        '<span class="b-group">' + esc(r.group) + '<small>達標 ' + r.hitCount + ' / ' + r.count + ' 人</small></span>' +
+        '<span class="b-val"><small>' + label + '</small>' + val(r) + '</span>' +
+        '<span class="b-bonus">' + (r.bonus ? '+' + r.bonus : '') + '</span>' +
+      '</li>').join('') + '</ol>' +
+      '<h3 class="board-sub">達標名單（' + b.hits.length + ' 人）</h3>' +
+      (b.hits.length ? '<ul class="hit-list' + (big ? ' big' : '') + '">' + b.hits.map((s) =>
+        '<li style="--g:' + groupColor(s.group) + '">' + esc(s.name) + '<small>' + esc(s.group) + '</small></li>').join('') + '</ul>'
+        : '<p class="empty">這次還沒有人達標，下次加油！</p>');
+  }
+
+  function renderBoardBlock() {
+    const b = state.data && state.data.board;
+    $('#boardBlock').hidden = !b;
+    if (!b) return;
+    $('#boardBlockTitle').textContent = b.title;
+    $('#boardBlockMeta').textContent = b.date + ' 公布　依' + (b.basis === 'avg' ? '差距平均' : '差距加總') + '排名' +
+      (b.awarded ? '　排名獎勵已加進總分' : '');
+    $('#boardBlockBody').innerHTML = boardHtml(b, false);
+  }
+
+  function openBoardBig(b) {
+    if (!b) return;
+    $('#boardBigBody').innerHTML = '<h2 class="board-big-title">' + esc(b.title) + '</h2>' + boardHtml(b, true);
+    $('#boardBig').hidden = false;
+    document.body.classList.add('big-open');
+    $('#boardBigClose').focus();
+  }
+  function closeBoardBig() {
+    $('#boardBig').hidden = true;
+    document.body.classList.remove('big-open');
+  }
+
+  async function awardBoard() {
+    const b = state.gapBoard;
+    if (!b) return;
+    const winners = b.rows.filter((r) => r.bonus > 0);
+    if (!winners.length) { toast('請先設定排名獎勵的分數'); return; }
+    let done = '';
+    try { done = localStorage.getItem(AWARD_KEY) || ''; } catch (e) { /* ignore */ }
+    const msg = (done === b.title ? '「' + b.title + '」好像已經發放過獎勵了，確定還要再發一次嗎？\n\n' : '') +
+      '確定要發放排名獎勵？\n' + winners.map((r) => '第 ' + r.rank + ' 名 ' + r.group + ' +' + r.bonus).join('\n');
+    if (!confirm(msg)) return;
+    $('#boardAwardBtn').disabled = true;
+    const res = await addPoints(winners.map((r) => ({ group: r.group, role: '全組', base: r.bonus, reason: b.title + '第' + r.rank + '名' })));
+    $('#boardAwardBtn').disabled = false;
+    if (!res) return;
+    b.awarded = true;
+    try { localStorage.setItem(AWARD_KEY, b.title); } catch (e) { /* ignore */ }
+    $('#boardMsg').textContent = '已發放：' + winners.map((r) => r.group + ' +' + r.bonus).join('、') + '。要撤銷可以到「最近加分紀錄」。';
+    // 已經公布的同一份排行榜，順便標記「已加進總分」
+    if (state.data.board && state.data.board.title === b.title) publishBoard(true);
+  }
+
+  async function publishBoard(silent) {
+    const b = state.gapBoard;
+    if (!b) return;
+    if (!silent && state.data.board && !confirm('網站上已經有排行榜「' + state.data.board.title + '」，要換成這一份嗎？')) return;
+    try {
+      const res = await api('saveBoard', { board: b }, true);
+      state.data.board = res.board;
+      renderBoardBlock();
+      if (!silent) toast('排行榜已公布在「加分」頁');
+    } catch (e) { toast('公布失敗：' + e.message, true); }
+  }
+
+  async function removeBoard() {
+    if (!confirm('要把排行榜從網站上移除嗎？（已經發放的加分不會被收回）')) return;
+    try {
+      await api('saveBoard', { board: null }, true);
+      state.data.board = null;
+      renderBoardBlock();
+      toast('已移除排行榜');
+    } catch (e) { toast(e.message, true); }
+  }
+
+  /* ================= 目標差距計算 ================= */
+  const GAP_KEY = 'bio704_gap_input';
+
+  // 每一行找：座號（第一個整數）、姓名（中文字）、差距（最後一個數字，可為負數或小數）
+  function parseGaps(text) {
+    const byNo = {}, byName = {};
+    state.data.students.forEach((s) => { byNo[s.no] = s; byName[s.name] = s; });
+    const found = {};
+    const unknown = [];
+    text.split(/\r?\n/).forEach((line) => {
+      const raw = line.trim();
+      if (!raw) return;
+      const cells = raw.split(/\t|,|，|\s+/).map((c) => c.trim()).filter(Boolean);
+      const nums = cells.filter((c) => /^[+-]?\d+(\.\d+)?$/.test(c));
+      const name = cells.find((c) => /[一-鿿]/.test(c) && byName[c]);
+      if (!nums.length && !name) return;                        // 標題列
+      let s = name ? byName[name] : null;
+      if (!s && nums.length >= 2 && /^\d+$/.test(nums[0])) s = byNo[Number(nums[0])];
+      const gapTxt = nums.length ? nums[nums.length - 1] : '';
+      if (!s || gapTxt === '' || (nums.length < 2 && !name)) { if (cells.length) unknown.push(raw); return; }
+      found[s.name] = Number(gapTxt);
+    });
+    return { found: found, unknown: unknown };
+  }
+
+  function gapCalc() {
+    if (!state.data) return;
+    const text = $('#gapInput').value;
+    try { localStorage.setItem(GAP_KEY, text); } catch (e) { /* ignore */ }
+    const { found, unknown } = parseGaps(text);
+    const sortBy = $('input[name="gapSort"]:checked').value;
+    const box = $('#gapResult');
+    if (!Object.keys(found).length) {
+      box.innerHTML = '<p class="empty">還沒有讀到資料。請貼上座號、姓名和差距。</p>';
+      $('#gapNote').textContent = '';
+      $('#gapCopyBtn').hidden = true;
+      $('#boardTools').hidden = true;
+      state.gapBoard = null;
+      return;
+    }
+
+    const rows = state.data.groups.map((g) => {
+      const members = state.data.students.filter((s) => s.group === g.name);
+      const have = members.filter((s) => found[s.name] != null);
+      const sum = round1(have.reduce((t, s) => t + found[s.name], 0));
+      return {
+        group: g.name, size: members.length, count: have.length, sum: sum,
+        avg: have.length ? round1(sum / have.length) : 0,
+        hit: have.filter((s) => found[s.name] >= 0),
+        missing: members.filter((s) => found[s.name] == null),
+      };
+    });
+    const key = sortBy === 'avg' ? 'avg' : 'sum';
+    rows.sort((x, y) => y[key] - x[key]);
+    rows.forEach((r, i) => { r.rank = i > 0 && r[key] === rows[i - 1][key] ? rows[i - 1].rank : i + 1; });
+
+    const hits = state.data.students.filter((s) => found[s.name] != null && found[s.name] >= 0);
+    const noData = state.data.students.filter((s) => s.group && found[s.name] == null);
+    const notes = [];
+    if (noData.length) notes.push('沒有資料、不列入計算：' + noData.map((s) => s.no + ' ' + s.name).join('、'));
+    if (unknown.length) notes.push('看不懂的行（已略過）：' + unknown.slice(0, 5).join('／') + (unknown.length > 5 ? '…' : ''));
+    $('#gapNote').textContent = notes.join('。');
+
+    box.innerHTML =
+      '<table class="gap-table"><thead><tr><th scope="col">名次</th><th scope="col">組別</th>' +
+      '<th scope="col">差距加總</th><th scope="col">平均</th><th scope="col">達標</th><th scope="col">排名獎勵</th><th scope="col">達標的同學</th></tr></thead><tbody>' +
+      rows.map((r) => '<tr style="--g:' + groupColor(r.group) + '">' +
+        '<td class="rank">' + r.rank + '</td>' +
+        '<th scope="row">' + esc(r.group) + '</th>' +
+        '<td class="num' + (key === 'sum' ? ' key' : '') + '">' + signed(r.sum) + '</td>' +
+        '<td class="num' + (key === 'avg' ? ' key' : '') + '">' + signed(r.avg) + '</td>' +
+        '<td class="num">' + r.hit.length + ' / ' + r.count + '</td>' +
+        '<td class="num bonus">' + (bonusFor(r.rank) ? '+' + bonusFor(r.rank) : '—') + '</td>' +
+        '<td class="hit-names">' + (r.hit.length ? r.hit.map((s) => esc(s.name)).join('、') : '<span class="muted">—</span>') + '</td></tr>'
+      ).join('') + '</tbody></table>' +
+      '<h3 class="gap-sub">達標名單（' + hits.length + ' 人）</h3>' +
+      (hits.length ? '<ul class="hit-list">' + hits.map((s) =>
+        '<li style="--g:' + groupColor(s.group) + '"><span class="no">' + s.no + '</span>' + esc(s.name) +
+        '<small>' + esc(s.group) + '</small><b>' + signed(found[s.name]) + '</b></li>').join('') + '</ul>'
+        : '<p class="empty">這次還沒有人達標。</p>');
+
+    state.gapText = '目標差距（依' + (key === 'avg' ? '平均' : '加總') + '排名）\n' +
+      rows.map((r) => r.rank + '. ' + r.group + '　加總 ' + signed(r.sum) + '　平均 ' + signed(r.avg) + '　達標 ' + r.hit.length + '/' + r.count).join('\n') +
+      '\n\n達標名單（' + hits.length + ' 人）：' + (hits.map((s) => s.no + ' ' + s.name).join('、') || '無');
+    $('#gapCopyBtn').hidden = false;
+
+    // 排行榜資料（給「發放獎勵」「公布到網站」「放大顯示」用）
+    state.gapBoard = {
+      title: $('#boardTitle').value.trim() || (state.data.scores.term + ' 結算'),
+      basis: key,
+      rows: rows.map((r) => ({ rank: r.rank, group: r.group, sum: r.sum, avg: r.avg, count: r.count, hitCount: r.hit.length, bonus: bonusFor(r.rank) })),
+      hits: hits.map((s) => ({ no: s.no, name: s.name, group: s.group })),
+      awarded: false,
+    };
+    $('#boardTools').hidden = false;
+    const b = state.gapBoard.rows.filter((r) => r.bonus > 0);
+    $('#boardAwardBtn').textContent = b.length
+      ? '發放排名獎勵（' + b.map((r) => r.group + ' +' + r.bonus).join('、') + '）'
+      : '發放排名獎勵';
+    $('#boardAwardBtn').disabled = !b.length;
+  }
+
+  async function gapCopy() {
+    try { await navigator.clipboard.writeText(state.gapText || ''); toast('已複製結果'); }
+    catch (e) { toast('無法複製，請手動選取表格', true); }
   }
 
   /* ================= 作業檢查 ================= */
@@ -452,6 +837,7 @@
       state.data.scores = res.scores;
       state.data.history = res.history;
       state.data.hwChecks = { term: res.scores.term, records: [], counts: {} };
+      if (res.shop) { state.data.shop = res.shop; state.shopCart = {}; renderShop(); }
       $('#newTermName').value = '';
       renderHeader();
       renderScores();
@@ -1123,6 +1509,60 @@
 
   /* ================= 事件 ================= */
   function bindEvents() {
+    // 段考結算排行榜
+    ['#bonus1', '#bonus2', '#bonus3'].forEach((id) => $(id).addEventListener('input', () => { if (state.gapBoard) gapCalc(); }));
+    $('#boardTitle').addEventListener('input', () => { if (state.gapBoard) state.gapBoard.title = $('#boardTitle').value.trim() || state.gapBoard.title; });
+    $('#boardAwardBtn').addEventListener('click', awardBoard);
+    $('#boardPublishBtn').addEventListener('click', () => publishBoard(false));
+    $('#boardBigBtn').addEventListener('click', () => openBoardBig(state.gapBoard));
+    $('#boardBlockBig').addEventListener('click', () => openBoardBig(state.data.board));
+    $('#boardRemoveBtn').addEventListener('click', removeBoard);
+    $('#boardBigClose').addEventListener('click', closeBoardBig);
+    $('#boardBig').addEventListener('click', (e) => { if (e.target.id === 'boardBig') closeBoardBig(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#boardBig').hidden) closeBoardBig(); });
+    // 兌換商店
+    $('#shopOrder').addEventListener('input', (e) => {
+      const inp = e.target.closest('input.qty');
+      if (!inp) return;
+      const n = Math.max(0, Math.min(999, Math.floor(Number(inp.value) || 0)));
+      state.shopCart[inp.dataset.g] = state.shopCart[inp.dataset.g] || {};
+      if (n) state.shopCart[inp.dataset.g][inp.dataset.i] = n; else delete state.shopCart[inp.dataset.g][inp.dataset.i];
+      updateOrderSummary();
+    });
+    $('#shopClearBtn').addEventListener('click', () => { state.shopCart = {}; renderOrderTable(); });
+    $('#shopRedeemBtn').addEventListener('click', redeem);
+    $('#shopLog').addEventListener('click', (e) => {
+      const b = e.target.closest('.undo-redeem');
+      if (b && confirm('確定撤銷這筆兌換？點數會退回該組。')) undoRedeem([b.dataset.id]);
+    });
+    $('#shopEditor').addEventListener('input', (e) => {
+      const k = e.target.dataset.k;
+      if (k == null) return;
+      state.shopEditing = true;
+      if (e.target.classList.contains('ed-name')) state.shopEdit[k].name = e.target.value;
+      if (e.target.classList.contains('ed-pr')) state.shopEdit[k].price = e.target.value;
+    });
+    $('#shopEditor').addEventListener('click', (e) => {
+      const b = e.target.closest('.ed-del');
+      if (!b) return;
+      state.shopEditing = true;
+      state.shopEdit.splice(Number(b.dataset.k), 1);
+      drawShopEditor();
+    });
+    $('#shopAddItemBtn').addEventListener('click', () => {
+      state.shopEditing = true;
+      state.shopEdit.push({ id: '', name: '', price: '' });
+      drawShopEditor();
+      const names = $$('#shopEditor .ed-name');
+      if (names.length) names[names.length - 1].focus();
+    });
+    $('#shopSaveItemsBtn').addEventListener('click', saveShopItems);
+    // 目標差距計算
+    try { const g = localStorage.getItem(GAP_KEY); if (g) $('#gapInput').value = g; } catch (e) { /* ignore */ }
+    $('#gapCalcBtn').addEventListener('click', () => { if (!$('#boardTitle').value.trim() && state.data) $('#boardTitle').value = state.data.scores.term + ' 結算'; }, true);
+    $('#gapCalcBtn').addEventListener('click', gapCalc);
+    $$('input[name="gapSort"]').forEach((r) => r.addEventListener('change', gapCalc));
+    $('#gapCopyBtn').addEventListener('click', gapCopy);
     $$('.tabs [role="tab"]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
     $('#refreshBtn').addEventListener('click', () => load(true));
 
@@ -1319,6 +1759,8 @@
       scores: { term: '第二次段考', startedAt: '10/19', totals: { 美秀組: 0, 虎克組: 0, 林奈組: 0, 達爾文組: 0, 孟德爾組: 0 }, log: [] },
       history: [],
       hwCheckRule: { full: 30, perMissing: 20, alert: 3 },
+      shop: { items: [{ id: 'i1', name: '小熊軟糖', price: 40 }], spent: {}, counts: {}, log: [] },
+      board: null,
       hwChecks: { term: '第二次段考', records: [], counts: {} },
       homework: {
         current: { date: '10/8', text: '1. 白講CH2-1\n2. 習作 CH2-1\n3. 小藍CH2-1\n4. 訂正CH2-1' },
@@ -1387,6 +1829,46 @@
             db.submissions.records.forEach((r) => { r.status[p.name] = ''; });
             return resolve(clone(db.submissions));
           case 'setHwTab': throw new Error('示範模式不能切換分頁');
+          case 'saveBoard': {
+            if (p.board == null) { db.board = null; return resolve({ board: null }); }
+            db.board = Object.assign({}, clone(p.board), { date: now().split(' ')[0] });
+            return resolve({ board: clone(db.board) });
+          }
+          case 'saveShopItems': {
+            const old = db.shop.items;
+            const used = (id) => Object.values(db.shop.counts[id] || {}).some((n) => n > 0);
+            const keep = p.items.map((it) => {
+              if (!String(it.name || '').trim()) throw new Error('有品項沒有名稱');
+              if (!(Number(it.price) > 0)) throw new Error('「' + it.name + '」的單價要大於 0');
+              return { id: it.id || 'i' + Math.random().toString(16).slice(2, 8), name: String(it.name).trim(), price: Number(it.price) };
+            });
+            old.forEach((o) => { if (!keep.some((k) => k.id === o.id) && used(o.id)) keep.push(Object.assign({}, o, { hidden: true })); });
+            db.shop.items = keep;
+            return resolve({ shop: clone(db.shop) });
+          }
+          case 'redeem': {
+            const ids = [];
+            p.orders.forEach((o) => {
+              let cost = 0;
+              const lines = o.lines.map((l) => { const it = db.shop.items.find((x) => x.id === l.id); cost += it.price * l.qty; return [it.id, it.name, it.price, l.qty]; });
+              const bal = (db.scores.totals[o.group] || 0) - (db.shop.spent[o.group] || 0);
+              if (cost > bal) throw new Error(o.group + '的餘額只有 ' + bal + '，不夠兌換 ' + cost + ' 點');
+              db.shop.spent[o.group] = (db.shop.spent[o.group] || 0) + cost;
+              lines.forEach((l) => { db.shop.counts[l[0]] = db.shop.counts[l[0]] || {}; db.shop.counts[l[0]][o.group] = (db.shop.counts[l[0]][o.group] || 0) + l[3]; });
+              const id = Math.random().toString(16).slice(2, 10); ids.push(id);
+              db.shop.log.unshift({ id: id, time: now(), group: o.group, lines: lines, cost: cost, undone: false });
+            });
+            return resolve({ ids: ids, shop: clone(db.shop) });
+          }
+          case 'undoRedeem': {
+            const x = db.shop.log.find((l) => l.id === p.id);
+            if (!x || x.undone) throw new Error('找不到這筆或已撤銷');
+            x.undone = true;
+            db.shop.spent[x.group] -= x.cost;
+            x.lines.forEach((l) => { db.shop.counts[l[0]][x.group] -= l[3]; });
+            return resolve({ undone: p.id, shop: clone(db.shop) });
+          }
+
           case 'recordHomeworkCheck': {
             const delta = 30 - 20 * p.missing.length;
             const id = Math.random().toString(16).slice(2, 10);
@@ -1418,7 +1900,7 @@
     bindEvents();
     syncDrawFields();
     const fromHash = location.hash.replace('#', '');
-    showTab(['home', 'points', 'draw', 'submit'].indexOf(fromHash) >= 0 ? fromHash : 'home');
+    showTab(['home', 'points', 'shop', 'draw', 'submit'].indexOf(fromHash) >= 0 ? fromHash : 'home');
     await load(false);
     let saved = '';
     try { saved = sessionStorage.getItem(PW_KEY) || ''; } catch (e) { /* ignore */ }
