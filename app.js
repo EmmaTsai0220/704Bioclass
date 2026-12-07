@@ -489,30 +489,43 @@
   }
 
   function boardHtml(b, big) {
-    const val = (r) => signed(b.basis === 'avg' ? r.avg : r.sum);
+    const v = (r) => (b.basis === 'avg' ? r.avg : r.sum);
     const label = b.basis === 'avg' ? '差距平均' : '差距加總';
+    // 差距分數只有正數才顯示
+    const valTxt = (r) => (v(r) > 0 ? label + ' <b>+' + fmt(v(r)) + '</b>' : '');
     const hitsHtml = (b.hits.length ? '<ul class="hit-list' + (big ? ' big' : ' small') + '">' + b.hits.map((s) =>
         '<li style="--g:' + groupColor(s.group) + '">' + esc(s.name) + '<small>' + esc(s.group) + '</small></li>').join('') + '</ul>'
         : '<span class="empty">這次還沒有人達標，下次加油！</span>');
     if (!big) {
-      // 精簡版：每組一張小卡排成一列，達標名單接在後面
       return '<ol class="board-compact">' + b.rows.map((r) =>
         '<li class="bc r' + r.rank + '" style="--g:' + groupColor(r.group) + '">' +
           '<span class="bc-rank">' + r.rank + '</span>' +
           '<span class="bc-main"><span class="bc-group">' + esc(r.group) + '</span>' +
-          '<span class="bc-meta">' + label + ' <b>' + val(r) + '</b>　達標 ' + r.hitCount + '/' + r.count + '</span></span>' +
+          '<span class="bc-meta">' + (valTxt(r) ? valTxt(r) + '　' : '') + '達標 ' + r.hitCount + '/' + r.count + '</span></span>' +
           (r.bonus ? '<span class="bc-bonus">+' + r.bonus + '</span>' : '') +
         '</li>').join('') + '</ol>' +
         '<div class="board-hits"><span class="board-hits-label">達標名單（' + b.hits.length + ' 人）</span>' + hitsHtml + '</div>';
     }
-    return '<ol class="board-list big">' + b.rows.map((r) =>
-      '<li class="board-row r' + r.rank + '" style="--g:' + groupColor(r.group) + '">' +
-        '<span class="b-rank">' + r.rank + '</span>' +
-        '<span class="b-group">' + esc(r.group) + '<small>達標 ' + r.hitCount + ' / ' + r.count + ' 人</small></span>' +
-        '<span class="b-val"><small>' + label + '</small>' + val(r) + '</span>' +
-        '<span class="b-bonus">' + (r.bonus ? '+' + r.bonus : '') + '</span>' +
-      '</li>').join('') + '</ol>' +
-      '<h3 class="board-sub">達標名單（' + b.hits.length + ' 人）</h3>' + hitsHtml;
+    // 投影版：同一列的卡片，一開始全部蓋牌，點一下才翻開
+    return '<div class="reveal-actions">' +
+        '<button type="button" class="btn ghost" data-reveal="all">全部揭曉</button>' +
+        '<button type="button" class="btn ghost" data-reveal="reset">重新蓋牌</button>' +
+        '<span class="reveal-hint">點卡片翻開名次</span></div>' +
+      '<ol class="reveal-row" style="--n:' + b.rows.length + '">' + b.rows.map((r, i) =>
+        '<li><button type="button" class="rc r' + r.rank + '" data-i="' + i + '" style="--g:' + groupColor(r.group) + '" aria-pressed="false" aria-label="第 ' + r.rank + ' 名，點一下揭曉">' +
+          '<span class="rc-rank">' + r.rank + '<small>名</small></span>' +
+          '<span class="rc-cover">?</span>' +
+          '<span class="rc-body">' +
+            '<span class="rc-group">' + esc(r.group) + '</span>' +
+            '<span class="rc-meta">達標 ' + r.hitCount + ' / ' + r.count + ' 人</span>' +
+            (valTxt(r) ? '<span class="rc-meta">' + valTxt(r) + '</span>' : '') +
+            (r.bonus ? '<span class="rc-bonus">+' + r.bonus + '</span>' : '') +
+          '</span>' +
+        '</button></li>').join('') + '</ol>' +
+      '<div class="reveal-hits" data-hits-hidden="true">' +
+        '<button type="button" class="reveal-hits-cover" data-reveal="hits">達標名單（' + b.hits.length + ' 人）　點一下揭曉</button>' +
+        '<div class="reveal-hits-body"><h3 class="board-sub">達標名單（' + b.hits.length + ' 人）</h3>' + hitsHtml + '</div>' +
+      '</div>';
   }
 
   function renderBoardBlock() {
@@ -1529,6 +1542,23 @@
     $('#boardBlockBig').addEventListener('click', () => openBoardBig(state.data.board));
     $('#boardRemoveBtn').addEventListener('click', removeBoard);
     $('#boardBigClose').addEventListener('click', closeBoardBig);
+    $('#boardBigBody').addEventListener('click', (e) => {
+      const card = e.target.closest('.rc');
+      const act = e.target.closest('[data-reveal]');
+      const hits = $('#boardBigBody .reveal-hits');
+      const cards = $$('#boardBigBody .rc');
+      const showHits = (on) => { if (hits) hits.dataset.hitsHidden = on ? 'false' : 'true'; };
+      if (card) {
+        const open = card.getAttribute('aria-pressed') !== 'true';
+        card.setAttribute('aria-pressed', String(open));
+        if (cards.every((c) => c.getAttribute('aria-pressed') === 'true')) showHits(true);
+      } else if (act) {
+        const k = act.dataset.reveal;
+        if (k === 'all') { cards.forEach((c) => c.setAttribute('aria-pressed', 'true')); showHits(true); }
+        if (k === 'reset') { cards.forEach((c) => c.setAttribute('aria-pressed', 'false')); showHits(false); }
+        if (k === 'hits') showHits(true);
+      }
+    });
     $('#boardBig').addEventListener('click', (e) => { if (e.target.id === 'boardBig') closeBoardBig(); });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#boardBig').hidden) closeBoardBig(); });
     // 兌換商店
