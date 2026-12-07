@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261127">
+  <link rel="stylesheet" href="style.css?v=20261207c">
 </head>
 <body>
   <header class="topbar">
@@ -64,6 +64,7 @@
   <nav class="tabs" role="tablist" aria-label="功能">
     <button role="tab" data-tab="home" aria-selected="true">作業與座位</button>
     <button role="tab" data-tab="points" aria-selected="false">加分</button>
+    <button role="tab" data-tab="shop" aria-selected="false">兌換</button>
     <button role="tab" data-tab="draw" aria-selected="false">籤筒</button>
     <button role="tab" data-tab="submit" aria-selected="false">訂正狀況</button>
   </nav>
@@ -121,6 +122,19 @@
 
     <!-- 加分 -->
     <section id="tab-points" class="panel" role="tabpanel" hidden>
+      <div id="boardBlock" class="block board-block" hidden>
+        <div class="board-head">
+          <div>
+            <h2 id="boardBlockTitle"></h2>
+            <p id="boardBlockMeta" class="date"></p>
+          </div>
+          <div class="inline">
+            <button id="boardBlockBig" class="btn ghost" type="button">放大顯示</button>
+            <button id="boardRemoveBtn" class="linkish admin-only" type="button">從網站移除</button>
+          </div>
+        </div>
+        <div id="boardBlockBody"></div>
+      </div>
       <div class="block">
         <div class="points-head">
           <div>
@@ -156,6 +170,39 @@
         </div>
       </div>
 
+      <div class="block admin-only gap-tool">
+        <h2>目標差距計算</h2>
+        <p class="hint">從試算表複製「座號、姓名、與目標的差距」三欄（含標題列也可以）貼在下面，會依照目前的分組計算。差距 0 或以上算達標。</p>
+        <textarea id="gapInput" rows="6" placeholder="座號	姓名	與目標的差距&#10;1	王玨琋	-25&#10;2	王思甯	2.5"></textarea>
+        <div class="inline gap-actions">
+          <button id="gapCalcBtn" class="btn primary" type="button">計算</button>
+          <span class="gap-sort" role="group" aria-label="排名依據">排名依據
+            <label><input type="radio" name="gapSort" value="sum" checked> 加總</label>
+            <label><input type="radio" name="gapSort" value="avg"> 平均</label>
+          </span>
+          <button id="gapCopyBtn" class="btn ghost" type="button" hidden>複製結果</button>
+        </div>
+        <p id="gapNote" class="hint gap-note"></p>
+        <div id="gapResult" class="gap-result"></div>
+        <div id="boardTools" class="board-tools" hidden>
+          <h3>段考結算排行榜</h3>
+          <div class="inline bt-row">
+            <label class="field">標題 <input id="boardTitle" type="text" maxlength="30"></label>
+          </div>
+          <div class="inline bt-row bonus-set" aria-label="排名獎勵">排名獎勵
+            <label>第 1 名 +<input id="bonus1" type="number" min="0" step="5" value="50"></label>
+            <label>第 2 名 +<input id="bonus2" type="number" min="0" step="5" value="25"></label>
+            <label>第 3 名 +<input id="bonus3" type="number" min="0" step="5" value="0"></label>
+          </div>
+          <div class="inline bt-row">
+            <button id="boardAwardBtn" class="btn primary" type="button">發放排名獎勵</button>
+            <button id="boardPublishBtn" class="btn ghost" type="button">公布到網站</button>
+            <button id="boardBigBtn" class="btn ghost" type="button">放大顯示</button>
+          </div>
+          <p id="boardMsg" class="hint"></p>
+        </div>
+      </div>
+
       <details class="block admin-only">
         <summary><h2 class="inline-h">計分設定</h2></summary>
         <div class="settings">
@@ -176,6 +223,48 @@
     </section>
 
     <!-- 籤筒 -->
+    <!-- 兌換商店 -->
+    <section id="tab-shop" class="panel" role="tabpanel" hidden>
+      <div class="block">
+        <h2>各組餘額</h2>
+        <p class="hint">餘額 = 這次段考的總分 − 已兌換的點數。兌換不會影響總分排名。</p>
+        <div id="shopBalances" class="shop-balances"></div>
+        <h3 class="shop-sub">商品</h3>
+        <ul id="shopMenu" class="shop-menu"></ul>
+      </div>
+
+      <div class="block admin-only">
+        <div class="shop-head">
+          <h2>兌換登記</h2>
+          <button id="shopClearBtn" class="btn ghost" type="button">清空數量</button>
+        </div>
+        <p class="hint">在格子裡輸入各組要兌換的數量，花費和餘額會馬上算出來；按「確認兌換」才會真的扣點。</p>
+        <div class="table-wrap shop-wrap"><table id="shopOrder" class="shop-table order"></table></div>
+        <p id="shopOrderMsg" class="shop-msg" aria-live="polite"></p>
+        <button id="shopRedeemBtn" class="btn primary" type="button">確認兌換</button>
+      </div>
+
+      <div class="block">
+        <h2>品項統計</h2>
+        <p class="hint">這次段考各組已兌換的數量。</p>
+        <div class="table-wrap shop-wrap"><table id="shopStats" class="shop-table"></table></div>
+        <details class="log admin-only">
+          <summary>兌換紀錄</summary>
+          <ul id="shopLog" class="log-list"></ul>
+        </details>
+      </div>
+
+      <details class="block admin-only" id="shopEditBlock">
+        <summary><h2 class="inline-h">編輯品項與單價</h2></summary>
+        <p class="hint">改價格只會影響之後的兌換，已經兌換的不會變。已經有人兌換過的品項刪除後會先下架，段考結算後才會移除。</p>
+        <div id="shopEditor" class="shop-editor"></div>
+        <div class="inline">
+          <button id="shopAddItemBtn" class="btn ghost" type="button">＋ 新增品項</button>
+          <button id="shopSaveItemsBtn" class="btn primary" type="button">儲存品項</button>
+        </div>
+      </details>
+    </section>
+
     <section id="tab-draw" class="panel" role="tabpanel" hidden>
       <div class="block">
         <div class="draw-controls">
@@ -330,6 +419,14 @@
     </div>
   </div>
 
+  <!-- 排行榜放大顯示（投影用） -->
+  <div id="boardBig" class="board-big" hidden role="dialog" aria-label="段考結算排行榜">
+    <div class="board-big-inner">
+      <button id="boardBigClose" class="btn ghost board-big-close" type="button">關閉</button>
+      <div id="boardBigBody"></div>
+    </div>
+  </div>
+
   <!-- YouTube 播放器（播放時顯示在右下角） -->
   <div id="ytDock" class="yt-dock" hidden>
     <div class="yt-head"><span>音樂</span><button type="button" id="ytClose" class="linkish">關閉並停止</button></div>
@@ -337,8 +434,8 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
-  <script src="config.js?v=20261127"></script>
-  <script src="app.js?v=20261127"></script>
-  <script src="tools.js?v=20261127"></script>
+  <script src="config.js?v=20261207c"></script>
+  <script src="app.js?v=20261207c"></script>
+  <script src="tools.js?v=20261207c"></script>
 </body>
 </html>
