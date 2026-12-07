@@ -930,3 +930,24 @@ body.admin #boardRemoveBtn.admin-only { display: inline; }
 .reveal-row { align-items: stretch; }
 .reveal-row li { display: flex; }
 .reveal-row .rc { height: 100%; }
+
+/* 網站上的精簡版排行榜：蓋牌 → 點一下翻開 */
+.board-compact li { display: flex; min-width: 0; }
+.bc.rc-card {
+  width: 100%; font: inherit; text-align: left; cursor: pointer;
+  transition: background .3s ease, box-shadow .3s ease;
+}
+.bc.rc-card[aria-pressed="false"] { background: #CBD3D0; border-color: #CBD3D0; box-shadow: none; }
+.bc.rc-card[aria-pressed="false"] .bc-rank { color: #5B6A71; }
+.bc.rc-card[aria-pressed="false"] .bc-main,
+.bc.rc-card[aria-pressed="false"] .bc-bonus { display: none; }
+.bc-cover { flex: 1; font-weight: 900; font-size: 1.2rem; color: rgba(255, 255, 255, .85); }
+.bc.rc-card[aria-pressed="true"] .bc-cover { display: none; }
+.bc.rc-card[aria-pressed="true"] { animation: flip-in .4s ease; }
+.reveal-actions.small { margin: 8px 0 0; gap: 14px; }
+.reveal-actions.small .reveal-hint { font-size: .82rem; }
+.reveal-hits.compact { margin-top: 10px; }
+.reveal-hits.compact .reveal-hits-cover { padding: 8px; font-size: .92rem; border-radius: var(--radius-s); }
+.reveal-hits.compact[data-hits-hidden="false"] .reveal-hits-body { display: flex; }
+@media (prefers-reduced-motion: reduce) { .bc.rc-card[aria-pressed="true"] { animation: none !important; } }
+.bc.rc-card { min-height: 54px; }
