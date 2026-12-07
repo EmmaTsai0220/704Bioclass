@@ -491,17 +491,28 @@
   function boardHtml(b, big) {
     const val = (r) => signed(b.basis === 'avg' ? r.avg : r.sum);
     const label = b.basis === 'avg' ? '差距平均' : '差距加總';
-    return '<ol class="board-list' + (big ? ' big' : '') + '">' + b.rows.map((r) =>
+    const hitsHtml = (b.hits.length ? '<ul class="hit-list' + (big ? ' big' : ' small') + '">' + b.hits.map((s) =>
+        '<li style="--g:' + groupColor(s.group) + '">' + esc(s.name) + '<small>' + esc(s.group) + '</small></li>').join('') + '</ul>'
+        : '<span class="empty">這次還沒有人達標，下次加油！</span>');
+    if (!big) {
+      // 精簡版：每組一張小卡排成一列，達標名單接在後面
+      return '<ol class="board-compact">' + b.rows.map((r) =>
+        '<li class="bc r' + r.rank + '" style="--g:' + groupColor(r.group) + '">' +
+          '<span class="bc-rank">' + r.rank + '</span>' +
+          '<span class="bc-main"><span class="bc-group">' + esc(r.group) + '</span>' +
+          '<span class="bc-meta">' + label + ' <b>' + val(r) + '</b>　達標 ' + r.hitCount + '/' + r.count + '</span></span>' +
+          (r.bonus ? '<span class="bc-bonus">+' + r.bonus + '</span>' : '') +
+        '</li>').join('') + '</ol>' +
+        '<div class="board-hits"><span class="board-hits-label">達標名單（' + b.hits.length + ' 人）</span>' + hitsHtml + '</div>';
+    }
+    return '<ol class="board-list big">' + b.rows.map((r) =>
       '<li class="board-row r' + r.rank + '" style="--g:' + groupColor(r.group) + '">' +
         '<span class="b-rank">' + r.rank + '</span>' +
         '<span class="b-group">' + esc(r.group) + '<small>達標 ' + r.hitCount + ' / ' + r.count + ' 人</small></span>' +
         '<span class="b-val"><small>' + label + '</small>' + val(r) + '</span>' +
         '<span class="b-bonus">' + (r.bonus ? '+' + r.bonus : '') + '</span>' +
       '</li>').join('') + '</ol>' +
-      '<h3 class="board-sub">達標名單（' + b.hits.length + ' 人）</h3>' +
-      (b.hits.length ? '<ul class="hit-list' + (big ? ' big' : '') + '">' + b.hits.map((s) =>
-        '<li style="--g:' + groupColor(s.group) + '">' + esc(s.name) + '<small>' + esc(s.group) + '</small></li>').join('') + '</ul>'
-        : '<p class="empty">這次還沒有人達標，下次加油！</p>');
+      '<h3 class="board-sub">達標名單（' + b.hits.length + ' 人）</h3>' + hitsHtml;
   }
 
   function renderBoardBlock() {
