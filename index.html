@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261207f">
+  <link rel="stylesheet" href="style.css?v=20261209">
 </head>
 <body>
   <header class="topbar">
@@ -211,12 +211,22 @@
           <div id="totalsForm" class="totals-form"></div>
           <button id="saveTotalsBtn" class="btn ghost" type="button">儲存總分</button>
 
-          <h3>段考結算</h3>
-          <p class="hint">目前的總分會存進紀錄，各組歸零，作業未完成次數也會重新計算。</p>
-          <div class="inline">
-            <input id="newTermName" type="text" placeholder="例如：第三次段考">
-            <button id="newTermBtn" class="btn ghost danger" type="button">結算並歸零</button>
+          <h3>換到下一次段考</h3>
+          <p class="hint">目前這次段考的分組、總分和兌換紀錄會<b>整份保留</b>，之後還可以在「兌換」頁用舊點數兌換。新段考換上新分組，總分從 0 開始。</p>
+          <div class="term-form">
+            <label class="field">新段考名稱 <input id="newTermName" type="text" maxlength="20" placeholder="例如：第三次段考"></label>
+            <div class="seg term-groups-mode" role="radiogroup" aria-label="新段考的分組">
+              <label><input type="radio" name="termGroups" value="keep" checked><span>沿用目前分組</span></label>
+              <label><input type="radio" name="termGroups" value="new"><span>換新分組</span></label>
+            </div>
+            <div id="termGroupsBox" hidden>
+              <p class="hint">從座位表的分組表複製「組別、教授、研究員、文書1、文書2、總務」貼在下面（含標題列也可以，沒有的格子留空）。</p>
+              <textarea id="termGroupsInput" rows="6" placeholder="組別	教授	研究員	文書1	文書2	總務&#10;細胞組	王玨琋	王思甯	王婷藝	林杰宓	林禹希"></textarea>
+              <div id="termGroupsPreview" class="term-preview"></div>
+            </div>
+            <button id="newTermBtn" class="btn primary" type="button">換到新段考</button>
           </div>
+          <h3>以前的段考</h3>
           <ul id="historyList" class="history"></ul>
         </div>
       </details>
@@ -226,7 +236,9 @@
     <!-- 兌換商店 -->
     <section id="tab-shop" class="panel" role="tabpanel" hidden>
       <div class="block">
-        <h2>各組餘額</h2>
+        <div id="walletTabs" class="wallet-tabs" hidden></div>
+        <p id="walletNote" class="wallet-note"></p>
+        <h2 id="shopBalTitle">各組餘額</h2>
         <p class="hint">餘額 = 這次段考的總分 − 已兌換的點數。兌換不會影響總分排名。</p>
         <div id="shopBalances" class="shop-balances"></div>
         <h3 class="shop-sub">商品</h3>
@@ -246,7 +258,7 @@
 
       <div class="block">
         <h2>品項統計</h2>
-        <p class="hint">這次段考各組已兌換的數量。</p>
+        <p id="shopStatsHint" class="hint">這次段考各組已兌換的數量。</p>
         <div class="table-wrap shop-wrap"><table id="shopStats" class="shop-table"></table></div>
         <details class="log admin-only">
           <summary>兌換紀錄</summary>
@@ -434,8 +446,8 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
-  <script src="config.js?v=20261207f"></script>
-  <script src="app.js?v=20261207f"></script>
-  <script src="tools.js?v=20261207f"></script>
+  <script src="config.js?v=20261209"></script>
+  <script src="app.js?v=20261209"></script>
+  <script src="tools.js?v=20261209"></script>
 </body>
 </html>
