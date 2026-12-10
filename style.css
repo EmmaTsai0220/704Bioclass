@@ -951,3 +951,31 @@ body.admin #boardRemoveBtn.admin-only { display: inline; }
 .reveal-hits.compact[data-hits-hidden="false"] .reveal-hits-body { display: flex; }
 @media (prefers-reduced-motion: reduce) { .bc.rc-card[aria-pressed="true"] { animation: none !important; } }
 .bc.rc-card { min-height: 54px; }
+
+/* ============================================================
+   換段考 ＆ 兌換用哪一次段考的點數
+   ============================================================ */
+.term-form { display: grid; gap: 12px; justify-items: start; margin: 8px 0 18px; }
+.term-form .field input { width: 12em; padding: 7px 10px; border: 1px solid var(--line); border-radius: var(--radius-s); background: #FAFCFB; }
+#termGroupsBox { width: 100%; }
+#termGroupsInput {
+  width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius-s);
+  background: #FAFCFB; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9rem; resize: vertical;
+}
+.term-preview { margin-top: 10px; overflow-x: auto; }
+.term-table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+.term-table th, .term-table td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.term-table thead th { color: var(--muted); font-weight: 500; font-size: .82rem; }
+.term-table tbody th { color: var(--g); box-shadow: inset 4px 0 0 var(--g); padding-left: 12px; }
+.term-preview .error { margin: 8px 0 0; }
+.term-preview .ok-text { color: var(--st-ok); }
+
+.wallet-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 6px; }
+.wallet-label { color: var(--muted); font-size: .9rem; margin-right: 2px; }
+.wallet-tab {
+  border: 1px solid var(--line); background: var(--surface); border-radius: 999px;
+  padding: 6px 14px; cursor: pointer; font-size: .92rem;
+}
+.wallet-tab[aria-pressed="true"] { background: var(--action); border-color: var(--action); color: #fff; font-weight: 700; }
+.wallet-note { margin: 0 0 10px; padding: 8px 12px; border-radius: var(--radius-s); background: #FFF6E0; color: #7A5A12; font-size: .9rem; }
+.wallet-note:empty { display: none; }
