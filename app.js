@@ -238,6 +238,7 @@
     renderBoostHint();
 
     // 計分設定
+    if (!$('#newTermName').value) $('#newTermName').placeholder = suggestNextTerm(sc.term) || '例如：第三次段考';
     $('#totalsForm').innerHTML = state.data.groups.map((g) =>
       '<label style="--g:' + groupColor(g.name) + '">' + esc(g.name) +
       '<input type="number" step="0.1" data-group="' + esc(g.name) + '" value="' + (sc.totals[g.name] || 0) + '"></label>'
@@ -295,19 +296,48 @@
   }
 
   /* ================= 兌換商店 ================= */
-  function shopData() { return state.data.shop || { items: [], spent: {}, counts: {}, log: [] }; }
+  // 帳本：目前段考（目前分組＋目前總分），或已封存的段考（當時的分組＋當時的總分）
+  function shopData() { return state.data.shop || { items: [], spent: {}, counts: {}, log: [], wallets: [] }; }
   function shopItems() { return shopData().items.filter((it) => !it.hidden); }
+  function ledger() {
+    const sh = shopData();
+    const w = state.shopWallet ? (sh.wallets || []).find((x) => x.id === state.shopWallet) : null;
+    if (state.shopWallet && !w) state.shopWallet = '';
+    if (w) {
+      return { wallet: w.id, term: w.term, groups: w.groups, totals: w.totals, spent: w.spent, counts: w.counts, log: w.log,
+               color: (g) => { const i = w.groups.indexOf(g); return i < 0 ? 'var(--st-blank)' : 'var(--g' + (i % 5) + ')'; } };
+    }
+    return { wallet: '', term: state.data.scores.term, groups: state.data.groups.map((g) => g.name), totals: state.data.scores.totals,
+             spent: sh.spent, counts: sh.counts, log: sh.log, color: groupColor };
+  }
   function balanceOf(g) {
-    return round1((state.data.scores.totals[g] || 0) - (shopData().spent[g] || 0));
+    const L = ledger();
+    return round1((L.totals[g] || 0) - (L.spent[g] || 0));
   }
   function cartCost(g) {
     const c = (state.shopCart || {})[g] || {};
     return round1(shopItems().reduce((t, it) => t + it.price * (c[it.id] || 0), 0));
   }
 
+  function renderWalletTabs() {
+    const ws = shopData().wallets || [];
+    const box = $('#walletTabs');
+    box.hidden = !ws.length;
+    if (!ws.length) return;
+    const tabs = [{ id: '', label: state.data.scores.term + '（目前）' }].concat(ws.map((w) => ({ id: w.id, label: w.term })));
+    box.innerHTML = '<span class="wallet-label">用哪一次段考的點數：</span>' + tabs.map((t) =>
+      '<button type="button" class="wallet-tab" data-w="' + esc(t.id) + '" aria-pressed="' + (t.id === (state.shopWallet || '')) + '">' + esc(t.label) + '</button>').join('');
+    const L = ledger();
+    const w = L.wallet ? ws.find((x) => x.id === L.wallet) : null;
+    $('#walletNote').textContent = w
+      ? '正在用「' + w.term + '」的點數兌換：分組與總分是那次段考結束時（' + w.to + '）的樣子。'
+      : '';
+  }
+
   function renderShop() {
     if (!state.data || !state.data.shop) return;
     state.shopCart = state.shopCart || {};
+    renderWalletTabs();
     renderShopBalances();
     const items = shopItems();
     $('#shopMenu').innerHTML = items.length
@@ -320,12 +350,13 @@
   }
 
   function renderShopBalances() {
-    const sh = shopData();
-    $('#shopBalances').innerHTML = state.data.groups.map((g) => {
-      const total = state.data.scores.totals[g.name] || 0;
-      const spent = sh.spent[g.name] || 0;
-      return '<div class="bal" style="--g:' + groupColor(g.name) + '"><h3>' + esc(g.name) + '</h3>' +
-        '<div class="bal-num">' + fmt(balanceOf(g.name)) + '<small> 點</small></div>' +
+    const L = ledger();
+    $('#shopBalTitle').textContent = (L.wallet ? L.term + ' ' : '') + '各組餘額';
+    $('#shopBalances').innerHTML = L.groups.map((g) => {
+      const total = L.totals[g] || 0;
+      const spent = L.spent[g] || 0;
+      return '<div class="bal" style="--g:' + L.color(g) + '"><h3>' + esc(g) + '</h3>' +
+        '<div class="bal-num">' + fmt(balanceOf(g)) + '<small> 點</small></div>' +
         '<p>總分 ' + fmt(total) + '　已兌換 ' + fmt(spent) + '</p></div>';
     }).join('');
   }
@@ -333,6 +364,7 @@
   // 兌換登記表：列 = 組別，欄 = 品項；輸入數量時只更新數字，不重畫（才不會打斷輸入）
   function renderOrderTable() {
     const items = shopItems();
+    const L = ledger();
     const t = $('#shopOrder');
     if (!items.length) {
       t.innerHTML = '<tbody><tr><td class="empty">先在下方「編輯品項與單價」新增商品。</td></tr></tbody>';
@@ -342,13 +374,13 @@
     const head = '<thead><tr><th scope="col">組別</th>' +
       items.map((it) => '<th scope="col">' + esc(it.name) + '<small>' + fmt(it.price) + ' 點</small></th>').join('') +
       '<th scope="col">花費</th><th scope="col">兌換後餘額</th></tr></thead>';
-    const body = '<tbody>' + state.data.groups.map((g) => {
-      const c = state.shopCart[g.name] || {};
-      return '<tr style="--g:' + groupColor(g.name) + '"><th scope="row">' + esc(g.name) +
-        '<small class="bal-now" data-bal="' + esc(g.name) + '"></small></th>' +
-        items.map((it) => '<td><input type="number" min="0" max="999" step="1" inputmode="numeric" class="qty" data-g="' + esc(g.name) +
-          '" data-i="' + esc(it.id) + '" value="' + (c[it.id] || '') + '" aria-label="' + esc(g.name + ' ' + it.name + ' 數量') + '"></td>').join('') +
-        '<td class="num cost" data-cost="' + esc(g.name) + '"></td><td class="num after" data-after="' + esc(g.name) + '"></td></tr>';
+    const body = '<tbody>' + L.groups.map((g) => {
+      const c = state.shopCart[g] || {};
+      return '<tr style="--g:' + L.color(g) + '"><th scope="row">' + esc(g) +
+        '<small class="bal-now" data-bal="' + esc(g) + '"></small></th>' +
+        items.map((it) => '<td><input type="number" min="0" max="999" step="1" inputmode="numeric" class="qty" data-g="' + esc(g) +
+          '" data-i="' + esc(it.id) + '" value="' + (c[it.id] || '') + '" aria-label="' + esc(g + ' ' + it.name + ' 數量') + '"></td>').join('') +
+        '<td class="num cost" data-cost="' + esc(g) + '"></td><td class="num after" data-after="' + esc(g) + '"></td></tr>';
     }).join('') + '</tbody>';
     const foot = '<tfoot><tr><th scope="row">本次數量</th>' +
       items.map((it) => '<td class="num" data-sum="' + esc(it.id) + '"></td>').join('') +
@@ -360,20 +392,21 @@
   function updateOrderSummary() {
     if (!$('#shopOrder').querySelector('input')) return;
     const items = shopItems();
+    const L = ledger();
     let any = false, bad = [], sumCost = 0;
-    state.data.groups.forEach((g) => {
-      const cost = cartCost(g.name);
-      const after = round1(balanceOf(g.name) - cost);
+    L.groups.forEach((g) => {
+      const cost = cartCost(g);
+      const after = round1(balanceOf(g) - cost);
       sumCost += cost;
       if (cost > 0) any = true;
-      if (after < 0) bad.push(g.name);
-      const set = (sel, txt, cls) => { const el = $('#shopOrder [' + sel + '="' + g.name + '"]'); if (el) { el.textContent = txt; el.className = cls; } };
-      set('data-bal', '餘額 ' + fmt(balanceOf(g.name)), 'bal-now');
+      if (after < 0) bad.push(g);
+      const set = (sel, txt, cls) => { const el = $('#shopOrder [' + sel + '="' + g + '"]'); if (el) { el.textContent = txt; el.className = cls; } };
+      set('data-bal', '餘額 ' + fmt(balanceOf(g)), 'bal-now');
       set('data-cost', cost ? fmt(cost) : '—', 'num cost');
       set('data-after', fmt(after), 'num after' + (after < 0 ? ' neg' : cost ? ' changed' : ''));
     });
     items.forEach((it) => {
-      const n = state.data.groups.reduce((t, g) => t + (((state.shopCart[g.name] || {})[it.id]) || 0), 0);
+      const n = L.groups.reduce((t, g) => t + (((state.shopCart[g] || {})[it.id]) || 0), 0);
       const el = $('#shopOrder [data-sum="' + it.id + '"]');
       if (el) el.textContent = n ? n : '—';
     });
@@ -386,29 +419,29 @@
 
   function renderShopStats() {
     const sh = shopData();
-    const items = sh.items.filter((it) => !it.hidden || Object.values(sh.counts[it.id] || {}).some((n) => n > 0));
-    const groups = state.data.groups;
+    const L = ledger();
+    const items = sh.items.filter((it) => !it.hidden || Object.values(L.counts[it.id] || {}).some((n) => n > 0));
+    const groups = L.groups;
     if (!items.length) { $('#shopStats').innerHTML = '<tbody><tr><td class="empty">還沒有商品</td></tr></tbody>'; return; }
     const head = '<thead><tr><th scope="col">品項</th>' +
-      groups.map((g) => '<th scope="col" style="--g:' + groupColor(g.name) + '" class="gh">' + esc(g.name) + '</th>').join('') +
+      groups.map((g) => '<th scope="col" style="--g:' + L.color(g) + '" class="gh">' + esc(g) + '</th>').join('') +
       '<th scope="col">合計</th></tr></thead>';
-    let grand = 0;
     const body = '<tbody>' + items.map((it) => {
-      const c = sh.counts[it.id] || {};
-      const total = groups.reduce((t, g) => t + (c[g.name] || 0), 0);
-      grand += total;
+      const c = L.counts[it.id] || {};
+      const total = groups.reduce((t, g) => t + (c[g] || 0), 0);
       return '<tr><th scope="row">' + esc(it.name) + (it.hidden ? '<small>已下架</small>' : '<small>' + fmt(it.price) + ' 點</small>') + '</th>' +
-        groups.map((g) => '<td class="num">' + (c[g.name] || '—') + '</td>').join('') +
+        groups.map((g) => '<td class="num">' + (c[g] || '—') + '</td>').join('') +
         '<td class="num total">' + total + '</td></tr>';
     }).join('') + '</tbody>';
     const foot = '<tfoot><tr><th scope="row">已兌換點數</th>' +
-      groups.map((g) => '<td class="num">' + (sh.spent[g.name] ? fmt(sh.spent[g.name]) : '—') + '</td>').join('') +
-      '<td class="num total">' + fmt(round1(groups.reduce((t, g) => t + (sh.spent[g.name] || 0), 0))) + '</td></tr></tfoot>';
+      groups.map((g) => '<td class="num">' + (L.spent[g] ? fmt(L.spent[g]) : '—') + '</td>').join('') +
+      '<td class="num total">' + fmt(round1(groups.reduce((t, g) => t + (L.spent[g] || 0), 0))) + '</td></tr></tfoot>';
     $('#shopStats').innerHTML = head + body + foot;
+    $('#shopStatsHint').textContent = '「' + L.term + '」各組已兌換的數量。';
   }
 
   function renderShopLog() {
-    const log = shopData().log || [];
+    const log = ledger().log || [];
     $('#shopLog').innerHTML = log.length ? log.map((x) =>
       '<li class="' + (x.undone ? 'undone' : '') + '"><span>' + esc(x.time) + '</span><span><b>' + esc(x.group) + '</b> ' +
       x.lines.map((l) => esc(l[1]) + ' ×' + l[3]).join('、') + '　<b>−' + fmt(x.cost) + '</b></span>' +
@@ -446,22 +479,24 @@
   }
 
   async function redeem() {
-    const orders = state.data.groups.map((g) => ({
-      group: g.name,
-      lines: shopItems().map((it) => ({ id: it.id, qty: ((state.shopCart[g.name] || {})[it.id]) || 0 })).filter((l) => l.qty > 0),
+    const L = ledger();
+    const orders = L.groups.map((g) => ({
+      group: g,
+      lines: shopItems().map((it) => ({ id: it.id, qty: ((state.shopCart[g] || {})[it.id]) || 0 })).filter((l) => l.qty > 0),
     })).filter((o) => o.lines.length);
     if (!orders.length) return;
     const summary = orders.map((o) => o.group + ' ' + cartCost(o.group) + ' 點').join('、');
-    if (!confirm('確定兌換？\n' + summary)) return;
+    if (!confirm('確定用「' + L.term + '」的點數兌換？\n' + summary)) return;
     const btn = $('#shopRedeemBtn');
     btn.disabled = true;
     btn.textContent = '兌換中…';
     try {
-      const res = await api('redeem', { orders: orders }, true);
+      const wallet = L.wallet;
+      const res = await api('redeem', { orders: orders, wallet: wallet || undefined }, true);
       state.data.shop = res.shop;
       state.shopCart = {};
       renderShop();
-      toast('兌換完成：' + summary, false, { label: '全部撤銷', run: () => undoRedeem(res.ids) });
+      toast('兌換完成：' + summary, false, { label: '全部撤銷', run: () => undoRedeem(res.ids, wallet) });
     } catch (e) {
       toast('兌換失敗：' + e.message, true);
     } finally {
@@ -470,10 +505,10 @@
     }
   }
 
-  async function undoRedeem(ids) {
+  async function undoRedeem(ids, wallet) {
     try {
       let res;
-      for (const id of ids) res = await api('undoRedeem', { id: id }, true);
+      for (const id of ids) res = await api('undoRedeem', { id: id, wallet: wallet || undefined }, true);
       state.data.shop = res.shop;
       renderShop();
       toast('已撤銷兌換');
@@ -860,21 +895,112 @@
     } catch (e) { toast(e.message, true); }
   }
 
+  /* ================= 換到下一次段考 ================= */
+  const SLOTS = ['教授', '研究員', '文書1', '文書2', '總務'];
+  const CN_NUM = '一二三四五六七八九十';
+  function suggestNextTerm(term) {
+    const m = String(term || '').match(/^第(.)次段考$/);
+    const i = m ? CN_NUM.indexOf(m[1]) : -1;
+    return i >= 0 && i < CN_NUM.length - 1 ? '第' + CN_NUM.charAt(i + 1) + '次段考' : '';
+  }
+
+  // 解析貼上的分組表：有標題列就照標題對欄位，沒有就照「組別、教授、研究員、文書1、文書2、總務」的順序
+  function parseGroupPaste(text) {
+    const valid = new Set(state.data.students.map((s) => s.name));
+    const lines = text.split(/\r?\n/).map((l) => l.replace(/\s+$/, '')).filter((l) => l.trim());
+    const split = (l) => (l.indexOf('\t') >= 0 ? l.split('\t') : l.trim().split(/\s*[,，]\s*|\s{2,}|\s/));
+    let cols = { group: 0, 教授: 1, 研究員: 2, 文書1: 3, 文書2: 4, 總務: 5 };
+    const groups = [], errors = [], seen = {};
+    lines.forEach((line) => {
+      const cells = split(line).map((c) => c.trim());
+      if (cells.some((c) => c === '組別' || c === '教授' || c === '總務')) {
+        cols = { group: cells.indexOf('組別') >= 0 ? cells.indexOf('組別') : 0 };
+        let wenshu = 0;
+        cells.forEach((c, i) => {
+          if (c === '教授' || c === '研究員' || c === '總務' || c === '文書1' || c === '文書2') cols[c] = i;
+          else if (c === '文書') cols[++wenshu === 1 ? '文書1' : '文書2'] = i;
+        });
+        return;
+      }
+      const name = cells[cols.group] || '';
+      if (!name) return;
+      const members = {};
+      SLOTS.forEach((slot) => {
+        const n = cols[slot] != null ? (cells[cols[slot]] || '') : '';
+        if (n) {
+          if (!valid.has(n)) errors.push('「' + n + '」不在學生名單裡（' + name + '）');
+          else if (seen[n]) errors.push('「' + n + '」同時在' + seen[n] + '和' + name);
+          else seen[n] = name;
+        }
+        members[slot] = n;
+      });
+      if (groups.some((g) => g.name === name)) errors.push('組名「' + name + '」重複了');
+      groups.push({ name: name, members: members });
+    });
+    const missing = state.data.students.filter((s) => !seen[s.name]).map((s) => s.no + ' ' + s.name);
+    return { groups: groups, errors: errors, missing: missing };
+  }
+
+  function renderTermPreview() {
+    const box = $('#termGroupsPreview');
+    const text = $('#termGroupsInput').value;
+    if (!text.trim()) { box.innerHTML = ''; return null; }
+    const r = parseGroupPaste(text);
+    if (!r.groups.length) { box.innerHTML = '<p class="error">還沒讀到分組，請確認有貼上組別和組員。</p>'; return null; }
+    box.innerHTML =
+      '<table class="term-table"><thead><tr><th scope="col">組別</th>' + SLOTS.map((s) => '<th scope="col">' + s + '</th>').join('') +
+      '</tr></thead><tbody>' + r.groups.map((g, i) => '<tr style="--g:var(--g' + (i % 5) + ')"><th scope="row">' + esc(g.name) + '</th>' +
+        SLOTS.map((s) => '<td>' + (esc(g.members[s]) || '<span class="muted">—</span>') + '</td>').join('') + '</tr>').join('') +
+      '</tbody></table>' +
+      (r.errors.length ? '<p class="error">' + r.errors.map(esc).join('<br>') + '</p>' : '') +
+      (r.missing.length ? '<p class="hint">還沒分到組的同學：' + r.missing.map(esc).join('、') + '（可以先不分，之後再補）</p>'
+                        : '<p class="hint ok-text">全班 ' + state.data.students.length + ' 人都分好了。</p>');
+    return r;
+  }
+
   async function newTerm() {
     const name = $('#newTermName').value.trim();
-    if (!name) { toast('請輸入新的段考名稱'); return; }
-    if (!confirm('確定要結算「' + state.data.scores.term + '」並把各組分數歸零，開始「' + name + '」嗎？')) return;
+    if (!name) { toast('請輸入新的段考名稱'); $('#newTermName').focus(); return; }
+    const useNew = $('input[name="termGroups"]:checked').value === 'new';
+    let groups = null;
+    if (useNew) {
+      const r = renderTermPreview();
+      if (!r) { toast('請先貼上新的分組'); return; }
+      if (r.errors.length) { toast('分組有問題，請看預覽下方的紅字', true); return; }
+      groups = r.groups;
+    }
+    const cur = state.data.scores.term;
+    const msg = '確定要從「' + cur + '」換到「' + name + '」嗎？\n\n' +
+      '・「' + cur + '」的分組、總分和兌換紀錄會保留，之後在「兌換」頁還能用\n' +
+      '・新段考' + (useNew ? '換成新的 ' + groups.length + ' 組' : '沿用目前分組') + '，總分從 0 開始';
+    if (!confirm(msg)) return;
+    if (state.seatDirty && !confirm('座位還沒儲存，繼續會放棄這些變更。確定嗎？')) return;
+    const btn = $('#newTermBtn');
+    btn.disabled = true;
+    btn.textContent = '切換中…';
     try {
-      const res = await api('newTerm', { term: name }, true);
-      state.data.scores = res.scores;
-      state.data.history = res.history;
-      state.data.hwChecks = { term: res.scores.term, records: [], counts: {} };
-      if (res.shop) { state.data.shop = res.shop; state.shopCart = {}; renderShop(); }
+      const res = await api('startTerm', { term: name, groups: groups || undefined }, true);
+      state.data = res;
+      state.seatDirty = false;
+      state.seatHistory = [];
+      state.shopCart = {};
+      state.shopWallet = '';
+      state.gapBoard = null;
+      // 新分組：籤筒的公平紀錄重新開始
+      state.drawn = { people: [], group: [], fair: { count: 0, seen: [], last: '' } };
+      saveDrawn();
       $('#newTermName').value = '';
-      renderHeader();
-      renderScores();
-      toast('已開始' + name);
-    } catch (e) { toast(e.message, true); }
+      $('#termGroupsInput').value = '';
+      $('#termGroupsPreview').innerHTML = '';
+      renderAll();
+      if (!DEMO) writeCache(res);
+      toast('已換到「' + name + '」' + (useNew ? '，新分組已套用' : ''));
+    } catch (e) {
+      toast('切換失敗：' + e.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '換到新段考';
+    }
   }
 
   /* ================= 加分視窗 ================= */
@@ -1580,10 +1706,19 @@
       updateOrderSummary();
     });
     $('#shopClearBtn').addEventListener('click', () => { state.shopCart = {}; renderOrderTable(); });
+    $('#walletTabs').addEventListener('click', (e) => {
+      const b = e.target.closest('.wallet-tab');
+      if (!b || (state.shopWallet || '') === b.dataset.w) return;
+      if (Object.keys(state.shopCart || {}).some((g) => Object.keys(state.shopCart[g]).length) &&
+          !confirm('兌換登記表裡還有沒送出的數量，換段考會清空，確定嗎？')) return;
+      state.shopWallet = b.dataset.w;
+      state.shopCart = {};
+      renderShop();
+    });
     $('#shopRedeemBtn').addEventListener('click', redeem);
     $('#shopLog').addEventListener('click', (e) => {
       const b = e.target.closest('.undo-redeem');
-      if (b && confirm('確定撤銷這筆兌換？點數會退回該組。')) undoRedeem([b.dataset.id]);
+      if (b && confirm('確定撤銷這筆兌換？點數會退回該組。')) undoRedeem([b.dataset.id], ledger().wallet);
     });
     $('#shopEditor').addEventListener('input', (e) => {
       const k = e.target.dataset.k;
@@ -1686,6 +1821,10 @@
     $('#missCancel').addEventListener('click', () => $('#missDialog').close());
     $('#saveTotalsBtn').addEventListener('click', saveTotals);
     $('#newTermBtn').addEventListener('click', newTerm);
+    $$('input[name="termGroups"]').forEach((r) => r.addEventListener('change', () => {
+      $('#termGroupsBox').hidden = $('input[name="termGroups"]:checked').value !== 'new';
+    }));
+    $('#termGroupsInput').addEventListener('input', renderTermPreview);
 
     // 加分視窗
     $('#pointPresets').addEventListener('click', (e) => {
@@ -1809,7 +1948,7 @@
       scores: { term: '第二次段考', startedAt: '10/19', totals: { 美秀組: 0, 虎克組: 0, 林奈組: 0, 達爾文組: 0, 孟德爾組: 0 }, log: [] },
       history: [],
       hwCheckRule: { full: 30, perMissing: 20, alert: 3 },
-      shop: { items: [{ id: 'i1', name: '小熊軟糖', price: 40 }], spent: {}, counts: {}, log: [] },
+      shop: { items: [{ id: 'i1', name: '小熊軟糖', price: 40 }], spent: {}, counts: {}, log: [], wallets: [] },
       board: null,
       hwChecks: { term: '第二次段考', records: [], counts: {} },
       homework: {
@@ -1859,6 +1998,23 @@
             return resolve({ undone: p.id, scores: clone(db.scores) });
           }
           case 'setTotals': Object.assign(db.scores.totals, p.totals); return resolve({ scores: clone(db.scores) });
+          case 'startTerm': {
+            if (p.term === db.scores.term) throw new Error('新段考的名稱跟目前一樣');
+            db.shop.wallets = db.shop.wallets || [];
+            db.shop.wallets.unshift({ id: 'w' + Math.random().toString(16).slice(2, 8), term: db.scores.term, from: db.scores.startedAt, to: now().split(' ')[0],
+              groups: db.groups.map((g) => g.name), totals: clone(db.scores.totals), spent: clone(db.shop.spent), counts: clone(db.shop.counts), log: clone(db.shop.log) });
+            db.history.push({ term: db.scores.term, from: db.scores.startedAt, to: now().split(' ')[0], totals: clone(db.scores.totals) });
+            if (p.groups) {
+              db.groups = clone(p.groups);
+              const info = {};
+              db.groups.forEach((g) => Object.keys(g.members).forEach((slot) => { const n = g.members[slot]; if (n) info[n] = { group: g.name, slot: slot, role: slot.replace(/\d/, '') }; }));
+              db.students = db.students.map((s) => Object.assign({ no: s.no, name: s.name }, info[s.name] || { group: null, role: null, slot: null }));
+            }
+            db.scores = { term: p.term, startedAt: now().split(' ')[0], totals: Object.fromEntries(db.groups.map((g) => [g.name, 0])), log: [] };
+            db.shop.spent = {}; db.shop.counts = {}; db.shop.log = [];
+            db.hwChecks = { term: p.term, records: [], counts: {} };
+            return resolve(clone(db));
+          }
           case 'newTerm': {
             db.history.push({ term: db.scores.term, from: db.scores.startedAt, to: now().split(' ')[0], totals: clone(db.scores.totals) });
             Object.keys(db.scores.totals).forEach((k) => { db.scores.totals[k] = 0; });
@@ -1898,24 +2054,27 @@
           }
           case 'redeem': {
             const ids = [];
+            const W = p.wallet ? db.shop.wallets.find((w) => w.id === p.wallet) : null;
+            const L = W || { totals: db.scores.totals, spent: db.shop.spent, counts: db.shop.counts, log: db.shop.log };
             p.orders.forEach((o) => {
               let cost = 0;
               const lines = o.lines.map((l) => { const it = db.shop.items.find((x) => x.id === l.id); cost += it.price * l.qty; return [it.id, it.name, it.price, l.qty]; });
-              const bal = (db.scores.totals[o.group] || 0) - (db.shop.spent[o.group] || 0);
+              const bal = (L.totals[o.group] || 0) - (L.spent[o.group] || 0);
               if (cost > bal) throw new Error(o.group + '的餘額只有 ' + bal + '，不夠兌換 ' + cost + ' 點');
-              db.shop.spent[o.group] = (db.shop.spent[o.group] || 0) + cost;
-              lines.forEach((l) => { db.shop.counts[l[0]] = db.shop.counts[l[0]] || {}; db.shop.counts[l[0]][o.group] = (db.shop.counts[l[0]][o.group] || 0) + l[3]; });
+              L.spent[o.group] = (L.spent[o.group] || 0) + cost;
+              lines.forEach((l) => { L.counts[l[0]] = L.counts[l[0]] || {}; L.counts[l[0]][o.group] = (L.counts[l[0]][o.group] || 0) + l[3]; });
               const id = Math.random().toString(16).slice(2, 10); ids.push(id);
-              db.shop.log.unshift({ id: id, time: now(), group: o.group, lines: lines, cost: cost, undone: false });
+              L.log.unshift({ id: id, time: now(), group: o.group, lines: lines, cost: cost, undone: false });
             });
             return resolve({ ids: ids, shop: clone(db.shop) });
           }
           case 'undoRedeem': {
-            const x = db.shop.log.find((l) => l.id === p.id);
+            const L = p.wallet ? db.shop.wallets.find((w) => w.id === p.wallet) : db.shop;
+            const x = L.log.find((l) => l.id === p.id);
             if (!x || x.undone) throw new Error('找不到這筆或已撤銷');
             x.undone = true;
-            db.shop.spent[x.group] -= x.cost;
-            x.lines.forEach((l) => { db.shop.counts[l[0]][x.group] -= l[3]; });
+            L.spent[x.group] -= x.cost;
+            x.lines.forEach((l) => { L.counts[l[0]][x.group] -= l[3]; });
             return resolve({ undone: p.id, shop: clone(db.shop) });
           }
 
