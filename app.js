@@ -295,6 +295,76 @@
     $('#checkMatrix').innerHTML = head + body;
   }
 
+  /* ================= 調整分組 ================= */
+  const GE_SLOTS = ['教授', '研究員', '文書1', '文書2', '總務'];
+  function openGroupEditor() {
+    state.groupEdit = clone(state.data.groups).map((g) => ({ name: g.name, from: g.name, members: Object.assign({ 教授: '', 研究員: '', 文書1: '', 文書2: '', 總務: '' }, g.members) }));
+    $('#groupList').hidden = true;
+    $('#groupEditor').hidden = false;
+    $('#groupEditBtn').hidden = true;
+    drawGroupEditor();
+  }
+  function closeGroupEditor() {
+    state.groupEdit = null;
+    $('#groupList').hidden = false;
+    $('#groupEditor').hidden = true;
+    $('#groupEditBtn').hidden = false;
+  }
+  function drawGroupEditor() {
+    const ge = state.groupEdit;
+    const opts = (cur) => '<option value="">—</option>' + state.data.students.map((s) =>
+      '<option value="' + esc(s.name) + '"' + (s.name === cur ? ' selected' : '') + '>' + s.no + ' ' + esc(s.name) + '</option>').join('');
+    $('#groupEditTable').innerHTML = '<thead><tr><th scope="col">組名</th>' + GE_SLOTS.map((s) => '<th scope="col">' + s + '</th>').join('') +
+      '<th scope="col"><span class="sr-only">刪除</span></th></tr></thead><tbody>' +
+      ge.map((g, i) => '<tr style="--g:var(--g' + (i % 5) + ')">' +
+        '<th scope="row"><input type="text" class="ge-name" data-gi="' + i + '" maxlength="10" value="' + esc(g.name) + '" aria-label="組名"></th>' +
+        GE_SLOTS.map((slot) => '<td><select class="ge-sel" data-gi="' + i + '" data-slot="' + slot + '" aria-label="' + esc(g.name + ' ' + slot) + '">' + opts(g.members[slot]) + '</select></td>').join('') +
+        '<td><button type="button" class="linkish ge-del" data-gi="' + i + '">刪除</button></td></tr>').join('') + '</tbody>';
+    checkGroupEdit();
+  }
+  function checkGroupEdit() {
+    const ge = state.groupEdit;
+    const used = {};
+    ge.forEach((g) => GE_SLOTS.forEach((s) => { if (g.members[s]) used[g.members[s]] = true; }));
+    const missing = state.data.students.filter((s) => !used[s.name]).map((s) => s.no + ' ' + s.name);
+    const names = ge.map((g) => g.name.trim());
+    const errs = [];
+    if (names.some((n) => !n)) errs.push('有組名是空的');
+    if (names.some((n, i) => n && names.indexOf(n) !== i)) errs.push('組名重複了');
+    const msg = $('#groupEditMsg');
+    msg.innerHTML = errs.length ? '<span class="error">' + errs.join('、') + '</span>'
+      : missing.length ? '還沒分到組：' + missing.map(esc).join('、') : '<span class="ok-text">全班都有分到組。</span>';
+    $('#groupSaveBtn').disabled = errs.length > 0;
+  }
+  async function saveGroupEdit() {
+    const ge = state.groupEdit;
+    const oldNames = state.data.groups.map((g) => g.name);
+    const removed = oldNames.filter((n) => !ge.some((g) => g.from === n));
+    const withPts = removed.filter((n) => (state.data.scores.totals[n] || 0) !== 0);
+    const renamed = ge.filter((g) => g.from && g.from !== g.name.trim()).map((g) => g.from + ' → ' + g.name.trim());
+    let msg = '確定儲存新的分組嗎？';
+    if (renamed.length) msg += '\n\n改組名（分數會保留）：' + renamed.join('、');
+    if (withPts.length) msg += '\n\n⚠ 會刪除有分數的組：' + withPts.map((n) => n + '（' + state.data.scores.totals[n] + ' 分）').join('、') + '，這些分數會一起消失。';
+    if (!confirm(msg)) return;
+    const btn = $('#groupSaveBtn');
+    btn.disabled = true;
+    try {
+      const res = await api('saveGroups', { groups: ge.map((g) => ({ name: g.name.trim(), from: g.from || '', members: g.members })) }, true);
+      state.data = res;
+      closeGroupEditor();
+      state.drawn.fair = { count: 0, seen: [], last: '' };
+      saveDrawn();
+      if (!state.seatDirty) state.seatGrid = clone(state.data.seats);
+      renderAll();
+      if (!DEMO) writeCache(res);
+      toast('分組已儲存');
+    } catch (e) {
+      toast('儲存失敗：' + e.message, true);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   /* ================= 兌換商店 ================= */
   // 帳本：目前段考（目前分組＋目前總分），或已封存的段考（當時的分組＋當時的總分）
   function shopData() { return state.data.shop || { items: [], spent: {}, counts: {}, log: [], wallets: [] }; }
@@ -1652,6 +1722,7 @@
       state.seatDirty = false;
       state.seatHistory = [];
     }
+    if (state.groupEdit) closeGroupEditor();
     setAdmin(false);
     toast('已登出');
   }
@@ -1667,6 +1738,41 @@
 
   /* ================= 事件 ================= */
   function bindEvents() {
+    // 調整分組
+    $('#groupEditBtn').addEventListener('click', openGroupEditor);
+    $('#groupCancelBtn').addEventListener('click', closeGroupEditor);
+    $('#groupSaveBtn').addEventListener('click', saveGroupEdit);
+    $('#groupAddBtn').addEventListener('click', () => {
+      const n = state.groupEdit.length + 1;
+      state.groupEdit.push({ name: '第' + n + '組', from: '', members: { 教授: '', 研究員: '', 文書1: '', 文書2: '', 總務: '' } });
+      drawGroupEditor();
+    });
+    $('#groupEditTable').addEventListener('input', (e) => {
+      if (!e.target.classList.contains('ge-name')) return;
+      state.groupEdit[Number(e.target.dataset.gi)].name = e.target.value;
+      checkGroupEdit();
+    });
+    $('#groupEditTable').addEventListener('change', (e) => {
+      const sel = e.target.closest('.ge-sel');
+      if (!sel) return;
+      const ge = state.groupEdit;
+      const gi = Number(sel.dataset.gi), slot = sel.dataset.slot;
+      const prev = ge[gi].members[slot];
+      const next = sel.value;
+      // 選到已經在別的位置的同學 → 兩人互換
+      if (next) ge.forEach((g) => GE_SLOTS.forEach((s) => { if (g.members[s] === next && !(g === ge[gi] && s === slot)) g.members[s] = prev; }));
+      ge[gi].members[slot] = next;
+      drawGroupEditor();
+    });
+    $('#groupEditTable').addEventListener('click', (e) => {
+      const b = e.target.closest('.ge-del');
+      if (!b) return;
+      const g = state.groupEdit[Number(b.dataset.gi)];
+      const pts = g.from ? (state.data.scores.totals[g.from] || 0) : 0;
+      if (!confirm('刪除「' + g.name + '」？組員會變成未分組' + (pts ? '，這組的 ' + pts + ' 分在儲存後會消失' : '') + '。')) return;
+      state.groupEdit.splice(Number(b.dataset.gi), 1);
+      drawGroupEditor();
+    });
     // 段考結算排行榜
     ['#bonus1', '#bonus2', '#bonus3'].forEach((id) => $(id).addEventListener('input', () => { if (state.gapBoard) gapCalc(); }));
     $('#boardTitle').addEventListener('input', () => { if (state.gapBoard) state.gapBoard.title = $('#boardTitle').value.trim() || state.gapBoard.title; });
@@ -1998,6 +2104,16 @@
             return resolve({ undone: p.id, scores: clone(db.scores) });
           }
           case 'setTotals': Object.assign(db.scores.totals, p.totals); return resolve({ scores: clone(db.scores) });
+          case 'saveGroups': {
+            const totals = {};
+            p.groups.forEach((g) => { totals[g.name] = g.from && db.scores.totals[g.from] != null ? db.scores.totals[g.from] : 0; });
+            db.groups = p.groups.map((g) => ({ name: g.name, members: g.members }));
+            db.scores.totals = totals;
+            const info = {};
+            db.groups.forEach((g) => Object.keys(g.members).forEach((slot) => { const n = g.members[slot]; if (n) info[n] = { group: g.name, slot: slot, role: slot.replace(/\d/, '') }; }));
+            db.students = db.students.map((s) => Object.assign({ no: s.no, name: s.name }, info[s.name] || { group: null, role: null, slot: null }));
+            return resolve(clone(db));
+          }
           case 'startTerm': {
             if (p.term === db.scores.term) throw new Error('新段考的名稱跟目前一樣');
             db.shop.wallets = db.shop.wallets || [];
