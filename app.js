@@ -305,23 +305,60 @@
     drawGroupEditor();
   }
   function closeGroupEditor() {
+    (state.geSortables || []).forEach((x) => x.destroy());
+    state.geSortables = [];
     state.groupEdit = null;
     $('#groupList').hidden = false;
     $('#groupEditor').hidden = true;
     $('#groupEditBtn').hidden = false;
   }
+  function geCard(name) {
+    const s = state.data.students.find((x) => x.name === name);
+    return '<div class="ge-card" data-name="' + esc(name) + '"><span class="no">' + (s ? s.no : '') + '</span>' + esc(name) + '</div>';
+  }
   function drawGroupEditor() {
     const ge = state.groupEdit;
-    const opts = (cur) => '<option value="">—</option>' + state.data.students.map((s) =>
-      '<option value="' + esc(s.name) + '"' + (s.name === cur ? ' selected' : '') + '>' + s.no + ' ' + esc(s.name) + '</option>').join('');
-    $('#groupEditTable').innerHTML = '<thead><tr><th scope="col">組名</th>' + GE_SLOTS.map((s) => '<th scope="col">' + s + '</th>').join('') +
-      '<th scope="col"><span class="sr-only">刪除</span></th></tr></thead><tbody>' +
-      ge.map((g, i) => '<tr style="--g:var(--g' + (i % 5) + ')">' +
-        '<th scope="row"><input type="text" class="ge-name" data-gi="' + i + '" maxlength="10" value="' + esc(g.name) + '" aria-label="組名"></th>' +
-        GE_SLOTS.map((slot) => '<td><select class="ge-sel" data-gi="' + i + '" data-slot="' + slot + '" aria-label="' + esc(g.name + ' ' + slot) + '">' + opts(g.members[slot]) + '</select></td>').join('') +
-        '<td><button type="button" class="linkish ge-del" data-gi="' + i + '">刪除</button></td></tr>').join('') + '</tbody>';
+    $('#groupEditBoard').innerHTML = ge.map((g, i) =>
+      '<div class="ge-group" style="--g:var(--g' + (i % 5) + ')">' +
+        '<div class="ge-group-head"><input type="text" class="ge-name" data-gi="' + i + '" maxlength="10" value="' + esc(g.name) + '" aria-label="組名">' +
+        '<button type="button" class="linkish ge-del" data-gi="' + i + '">刪除</button></div>' +
+        GE_SLOTS.map((slot) => '<div class="ge-row"><span class="ge-role">' + slot + '</span>' +
+          '<div class="ge-slot" data-gi="' + i + '" data-slot="' + slot + '">' + (g.members[slot] ? geCard(g.members[slot]) : '') + '</div></div>').join('') +
+      '</div>').join('');
+    const used = new Set();
+    ge.forEach((g) => GE_SLOTS.forEach((s) => { if (g.members[s]) used.add(g.members[s]); }));
+    $('#groupEditTray').innerHTML = state.data.students.filter((s) => !used.has(s.name)).map((s) => geCard(s.name)).join('');
+    setupGroupSortables();
     checkGroupEdit();
   }
+
+  // 拖曳：每一格只放一張卡，拖進有人的格子就互換（跟座位表一樣）
+  function setupGroupSortables() {
+    (state.geSortables || []).forEach((x) => x.destroy());
+    state.geSortables = [];
+    if (!window.Sortable) return;
+    const base = {
+      group: 'ge', animation: 150, delay: 120, delayOnTouchOnly: true,
+      ghostClass: 'sortable-ghost', chosenClass: 'sortable-chosen',
+      emptyInsertThreshold: 24,
+      onEnd: () => { readGroupEditFromDom(); drawGroupEditor(); },
+    };
+    $$('#groupEditBoard .ge-slot').forEach((slot) => {
+      state.geSortables.push(Sortable.create(slot, Object.assign({}, base, {
+        onAdd: (evt) => {
+          Array.from(evt.to.children).filter((c) => c !== evt.item).forEach((c) => evt.from.appendChild(c));
+        },
+      })));
+    });
+    state.geSortables.push(Sortable.create($('#groupEditTray'), base));
+  }
+  function readGroupEditFromDom() {
+    $$('#groupEditBoard .ge-slot').forEach((slot) => {
+      const card = slot.querySelector('.ge-card');
+      state.groupEdit[Number(slot.dataset.gi)].members[slot.dataset.slot] = card ? card.dataset.name : '';
+    });
+  }
+
   function checkGroupEdit() {
     const ge = state.groupEdit;
     const used = {};
@@ -1747,24 +1784,12 @@
       state.groupEdit.push({ name: '第' + n + '組', from: '', members: { 教授: '', 研究員: '', 文書1: '', 文書2: '', 總務: '' } });
       drawGroupEditor();
     });
-    $('#groupEditTable').addEventListener('input', (e) => {
+    $('#groupEditBoard').addEventListener('input', (e) => {
       if (!e.target.classList.contains('ge-name')) return;
       state.groupEdit[Number(e.target.dataset.gi)].name = e.target.value;
       checkGroupEdit();
     });
-    $('#groupEditTable').addEventListener('change', (e) => {
-      const sel = e.target.closest('.ge-sel');
-      if (!sel) return;
-      const ge = state.groupEdit;
-      const gi = Number(sel.dataset.gi), slot = sel.dataset.slot;
-      const prev = ge[gi].members[slot];
-      const next = sel.value;
-      // 選到已經在別的位置的同學 → 兩人互換
-      if (next) ge.forEach((g) => GE_SLOTS.forEach((s) => { if (g.members[s] === next && !(g === ge[gi] && s === slot)) g.members[s] = prev; }));
-      ge[gi].members[slot] = next;
-      drawGroupEditor();
-    });
-    $('#groupEditTable').addEventListener('click', (e) => {
+    $('#groupEditBoard').addEventListener('click', (e) => {
       const b = e.target.closest('.ge-del');
       if (!b) return;
       const g = state.groupEdit[Number(b.dataset.gi)];
