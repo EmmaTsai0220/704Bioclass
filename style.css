@@ -979,3 +979,17 @@ body.admin #boardRemoveBtn.admin-only { display: inline; }
 .wallet-tab[aria-pressed="true"] { background: var(--action); border-color: var(--action); color: #fff; font-weight: 700; }
 .wallet-note { margin: 0 0 10px; padding: 8px 12px; border-radius: var(--radius-s); background: #FFF6E0; color: #7A5A12; font-size: .9rem; }
 .wallet-note:empty { display: none; }
+
+/* 調整分組 */
+.groups-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+body.admin .groups-head .btn.admin-only { display: inline-block; }
+.group-editor { margin-top: 12px; }
+.ge-table { border-collapse: collapse; width: 100%; font-size: .92rem; }
+.ge-table th, .ge-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.ge-table thead th { color: var(--muted); font-weight: 500; font-size: .82rem; }
+.ge-table tbody th { box-shadow: inset 4px 0 0 var(--g); padding-left: 12px; }
+.ge-name { width: 7em; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-s); color: var(--g); font-weight: 700; background: #FAFCFB; }
+.ge-sel { padding: 6px 6px; border: 1px solid var(--line); border-radius: var(--radius-s); background: #FAFCFB; max-width: 9em; }
+.group-editor .ok-text { color: var(--st-ok); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.table-wrap { position: relative; }
