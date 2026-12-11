@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@700;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=20261209">
+  <link rel="stylesheet" href="style.css?v=20261211">
 </head>
 <body>
   <header class="topbar">
@@ -115,8 +115,21 @@
       </div>
 
       <div class="block">
-        <h2>分組名單</h2>
+        <div class="groups-head">
+          <h2>分組名單</h2>
+          <button id="groupEditBtn" class="btn ghost admin-only" type="button">調整分組</button>
+        </div>
         <div id="groupList" class="group-list"></div>
+        <div id="groupEditor" class="group-editor" hidden>
+          <p class="hint">用下拉選單換人：選到已經在別組的同學，兩個人會自動互換。分數是跟著「組」走的，同學換組不會把分數帶走；改組名會保留原本的分數。</p>
+          <div class="table-wrap"><table id="groupEditTable" class="ge-table"></table></div>
+          <p id="groupEditMsg" class="hint"></p>
+          <div class="inline">
+            <button id="groupAddBtn" class="btn ghost" type="button">＋ 新增一組</button>
+            <button id="groupCancelBtn" class="btn ghost" type="button">取消</button>
+            <button id="groupSaveBtn" class="btn primary" type="button">儲存分組</button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -446,8 +459,8 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js"></script>
-  <script src="config.js?v=20261209"></script>
-  <script src="app.js?v=20261209"></script>
-  <script src="tools.js?v=20261209"></script>
+  <script src="config.js?v=20261211"></script>
+  <script src="app.js?v=20261211"></script>
+  <script src="tools.js?v=20261211"></script>
 </body>
 </html>
