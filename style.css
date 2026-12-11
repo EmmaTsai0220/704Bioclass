@@ -993,3 +993,53 @@ body.admin .groups-head .btn.admin-only { display: inline-block; }
 .group-editor .ok-text { color: var(--st-ok); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .table-wrap { position: relative; }
+
+/* 調整分組：拖曳字卡 */
+.ge-board { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-top: 10px; }
+.ge-group {
+  border: 1px solid color-mix(in srgb, var(--g) 30%, white); border-top: 5px solid var(--g);
+  border-radius: var(--radius-m); background: color-mix(in srgb, var(--g) 5%, white);
+  padding: 10px; display: grid; gap: 6px; align-content: start;
+}
+.ge-group-head { display: flex; align-items: center; gap: 8px; margin-bottom: 2px; }
+.ge-group .ge-name {
+  flex: 1; min-width: 0; padding: 5px 8px; border: 1px solid transparent; border-radius: var(--radius-s);
+  background: transparent; color: var(--g); font-family: var(--font-serif); font-weight: 900; font-size: 1.1rem;
+}
+.ge-group .ge-name:hover, .ge-group .ge-name:focus { border-color: var(--line); background: #fff; }
+.ge-row { display: grid; grid-template-columns: 3.6em minmax(0, 1fr); align-items: center; gap: 6px; }
+.ge-role { font-size: .8rem; color: var(--muted); }
+.ge-slot {
+  min-height: 38px; border: 1px dashed color-mix(in srgb, var(--g) 35%, white); border-radius: var(--radius-s);
+  background: rgba(255, 255, 255, .7); display: flex;
+}
+.ge-slot:empty::before { content: '拖到這裡'; margin: auto; color: #A9B6B2; font-size: .78rem; }
+.ge-card {
+  flex: 1; display: flex; align-items: center; gap: 6px; padding: 6px 10px;
+  background: #fff; border: 1px solid var(--line); border-radius: var(--radius-s);
+  font-weight: 700; cursor: grab; user-select: none; touch-action: none;
+}
+.ge-card .no { color: var(--muted); font-size: .78rem; font-weight: 400; min-width: 1.4em; }
+.ge-slot .ge-card { box-shadow: inset 4px 0 0 var(--g); }
+.ge-tray-wrap { margin-top: 14px; }
+.ge-tray-wrap h3 { font-size: .95rem; margin-bottom: 6px; }
+.ge-tray {
+  min-height: 52px; padding: 8px; display: flex; flex-wrap: wrap; gap: 8px;
+  border: 1px dashed var(--line); border-radius: var(--radius-s); background: #F6F9F8;
+}
+.ge-tray .ge-card { flex: 0 0 auto; }
+.ge-tray:empty::before { content: '全班都分好組了（要讓誰暫時不分組，就把他拖到這裡）'; color: #A9B6B2; font-size: .85rem; margin: auto; }
+/* 拖曳時格子大小固定，版面不會跳動 */
+.ge-slot { height: 38px; min-height: 0; overflow: hidden; }
+.ge-card { white-space: nowrap; overflow: hidden; min-width: 0; }
+.ge-tray .ge-card { height: 36px; }
+@media (max-width: 600px) {
+  .ge-board { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .ge-group { padding: 8px 6px; gap: 4px; }
+  .ge-group .ge-name { font-size: .95rem; padding: 3px 4px; }
+  .ge-row { grid-template-columns: 2.4em minmax(0, 1fr); gap: 4px; }
+  .ge-role { font-size: .68rem; }
+  .ge-card { padding: 4px 6px; font-size: .9rem; }
+  .ge-card .no { display: none; }
+  .ge-slot:empty::before { font-size: .7rem; }
+}
